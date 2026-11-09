@@ -1,0 +1,18 @@
+# Main candidate: Gemma 4 E2B (2.3B effective params, ~5B with per-layer embeddings).
+# Built for phones; official on-device runtime is LiteRT-LM, also runs in llama.cpp.
+model: unsloth/gemma-4-E2B-it
+run_name: gemma4-e2b-fen-paulprt
+load_in_4bit: true          # QLoRA, fits the 8 GB RTX 4070 Laptop
+image_size: 448             # boards are 400x400
+max_soft_tokens: 280        # Gemma 4 image-token budget (70/140/280/560/1120); try 140 for speed on phone
+lora_r: 16
+lora_alpha: 16
+finetune_vision_layers: true   # piece glyphs differ a lot between board themes
+lr: 2.0e-4
+epochs: 1
+batch_size: 2
+grad_accum: 8
+max_seq_length: 1024
+augment_p: 0.5
+eval_samples: 500
+save_steps: 300
