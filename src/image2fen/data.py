@@ -1,0 +1,107 @@
+"""Dataset: koryakinp/chess-positions (Kaggle) -> chat samples for VLM SFT.
+
+The old notebook loaded every image eagerly with PIL (80k open file handles), used the *test*
+folder as training data, had no validation split, and picked a random instruction per sample.
+Here: manifests of (path, fen), images opened lazily, a held-out val split carved from train,
+the official test split untouched, one fixed prompt, and light augmentation so the model
+does not overfit to perfectly clean 400x400 renders (phone screenshots are rescaled/JPEG'd).
+"""
+from __future__ import annotations
+
+import io
+import json
+import random
+from pathlib import Path
+
+from PIL import Image, ImageEnhance, ImageFilter
+
+from .fen import board_to_grid, label_from_filename
+
+PROMPT = "Give the FEN piece placement of this chess board."
+
+
+def build_manifests(raw_dir: Path, out_dir: Path, val_size: int = 2000, seed: int = 0) -> dict:
+    """Scan the unzipped Kaggle archive and write train/val/test jsonl manifests."""
+    splits: dict[str, list[dict]] = {"train": [], "test": []}
+    for split in splits:
+        dirs = [d for d in raw_dir.rglob(split) if d.is_dir()]
+        if not dirs:
+            raise FileNotFoundError(f"no '{split}' folder under {raw_dir}")
+        for p in sorted(dirs[0].glob("*.jpeg")):
+            fen = label_from_filename(p.name)
+            assert board_to_grid(fen) is not None, p
+            splits[split].append({"image": str(p.resolve()), "fen": fen})
+    rng = random.Random(seed)
+    rng.shuffle(splits["train"])
+    splits["val"] = splits["train"][:val_size]
+    splits["train"] = splits["train"][val_size:]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, rows in splits.items():
+        with open(out_dir / f"{name}.jsonl", "w") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+    return {k: len(v) for k, v in splits.items()}
+
+
+def read_manifest(path: Path, limit: int | None = None) -> list[dict]:
+    rows = [json.loads(l) for l in open(path)]
+    return rows[:limit] if limit else rows
+
+
+def augment(img: Image.Image, rng: random.Random) -> Image.Image:
+    """Geometry-preserving augmentation only: the board must stay axis-aligned and fully visible
+    (no flips/rotations, they would change the label)."""
+    w, h = img.size
+    # random rescale (phone screenshots come at all sizes)
+    s = rng.uniform(0.5, 1.3)
+    img = img.resize((max(64, int(w * s)), max(64, int(h * s))), Image.BICUBIC)
+    # small margin / border around the board, like a cropped screenshot
+    if rng.random() < 0.3:
+        pad = rng.randint(2, max(3, img.width // 12))
+        bg = Image.new("RGB", (img.width + 2 * pad, img.height + 2 * pad),
+                       tuple(rng.randint(0, 255) for _ in range(3)))
+        bg.paste(img, (pad, pad))
+        img = bg
+    if rng.random() < 0.5:
+        img = ImageEnhance.Brightness(img).enhance(rng.uniform(0.75, 1.25))
+        img = ImageEnhance.Contrast(img).enhance(rng.uniform(0.75, 1.25))
+        img = ImageEnhance.Color(img).enhance(rng.uniform(0.6, 1.4))
+    if rng.random() < 0.15:
+        img = img.filter(ImageFilter.GaussianBlur(rng.uniform(0.3, 1.0)))
+    if rng.random() < 0.5:
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=rng.randint(35, 90))
+        img = Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+    return img
+
+
+def to_messages(img: Image.Image, fen: str | None = None) -> list[dict]:
+    """Image first, then the text (recommended order for Gemma/Qwen; the old notebook put the
+    text first at training time but the image first at inference)."""
+    msgs = [{"role": "user", "content": [{"type": "image", "image": img},
+                                         {"type": "text", "text": PROMPT}]}]
+    if fen is not None:
+        msgs.append({"role": "assistant", "content": [{"type": "text", "text": fen}]})
+    return msgs
+
+
+class FenSFTDataset:
+    """Map-style dataset, opens images lazily so 78k samples cost no RAM."""
+
+    def __init__(self, rows: list[dict], augment_p: float = 0.0, image_size: int | None = None, seed: int = 0):
+        self.rows, self.augment_p, self.image_size = rows, augment_p, image_size
+        self.rng = random.Random(seed)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def load_image(self, i: int, train: bool = True) -> Image.Image:
+        img = Image.open(self.rows[i]["image"]).convert("RGB")
+        if train and self.augment_p and self.rng.random() < self.augment_p:
+            img = augment(img, self.rng)
+        if self.image_size:
+            img = img.resize((self.image_size, self.image_size), Image.BICUBIC)
+        return img
+
+    def __getitem__(self, i: int) -> dict:
+        return {"messages": to_messages(self.load_image(i), self.rows[i]["fen"])}
