@@ -17,12 +17,15 @@ ap.add_argument("--val-size", default=2000, type=int)
 a = ap.parse_args()
 
 raw = a.data_dir / "raw"
+raw.mkdir(parents=True, exist_ok=True)
+for z in raw.glob("*.zip"):  # e.g. copied from Google Drive with rclone
+    if not any(raw.rglob("*.jpeg")):
+        zipfile.ZipFile(z).extractall(raw)
 if not any(raw.rglob("*.jpeg")):
     from kaggle.api.kaggle_api_extended import KaggleApi
 
     api = KaggleApi()
     api.authenticate()
-    raw.mkdir(parents=True, exist_ok=True)
     api.dataset_download_files("koryakinp/chess-positions", path=str(raw), quiet=False)
     for z in raw.glob("*.zip"):
         zipfile.ZipFile(z).extractall(raw)

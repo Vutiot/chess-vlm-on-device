@@ -1,0 +1,19 @@
+# Bigger sibling: Gemma 4 E4B (4.5B effective, ~8B with embeddings), ~5 GB in Q4 on the phone.
+# Use it if E2B plateaus; needs >= 16 GB VRAM in 16-bit LoRA, ~10 GB in QLoRA.
+# Built for phones; official on-device runtime is LiteRT-LM, also runs in llama.cpp.
+model: unsloth/gemma-4-E4B-it
+run_name: gemma4-e4b-fen
+load_in_4bit: true          # QLoRA, fits the 8 GB RTX 4070 Laptop
+image_size: 448             # boards are 400x400
+max_soft_tokens: 280        # Gemma 4 image-token budget (70/140/280/560/1120); try 140 for speed on phone
+lora_r: 16
+lora_alpha: 16
+finetune_vision_layers: true   # piece glyphs differ a lot between board themes
+lr: 2.0e-4
+epochs: 1
+batch_size: 2
+grad_accum: 8
+max_seq_length: 1024
+augment_p: 0.5
+eval_samples: 500
+save_steps: 500

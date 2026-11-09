@@ -19,9 +19,12 @@ ap.add_argument("--n", type=int, default=1000)
 ap.add_argument("--image-size", type=int, default=448)
 ap.add_argument("--data-dir", type=Path, default=ROOT / "data")
 ap.add_argument("--load-in-4bit", action="store_true")
+ap.add_argument("--max-soft-tokens", type=int, default=None, help="Gemma 4 image-token budget")
 a = ap.parse_args()
 
 model, processor = FastVisionModel.from_pretrained(a.model, load_in_4bit=a.load_in_4bit)
+if a.max_soft_tokens:
+    processor.image_processor.max_soft_tokens = a.max_soft_tokens
 FastVisionModel.for_inference(model)
 ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl"), image_size=a.image_size)
 log = Path(a.model) / f"{a.split}_preds.jsonl" if Path(a.model).exists() else None

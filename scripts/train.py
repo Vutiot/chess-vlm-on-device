@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import yaml  # noqa: E402
-from unsloth import FastVisionModel  # noqa: E402  (must be imported before transformers/trl)
+from unsloth import FastVisionModel, is_bf16_supported  # noqa: E402  (must be imported before transformers/trl)
 from unsloth.trainer import UnslothVisionDataCollator  # noqa: E402
 from trl import SFTConfig, SFTTrainer  # noqa: E402
 
@@ -42,6 +42,10 @@ out.mkdir(parents=True, exist_ok=True)
 model, processor = FastVisionModel.from_pretrained(
     cfg["model"], load_in_4bit=cfg["load_in_4bit"], use_gradient_checkpointing="unsloth",
 )
+
+if cfg.get("max_soft_tokens") and hasattr(processor, "image_processor"):
+    # Gemma 4 visual-token budget (70/140/280/560/1120). Fewer tokens = faster prefill on the phone.
+    processor.image_processor.max_soft_tokens = cfg["max_soft_tokens"]
 
 train_ds = FenSFTDataset(read_manifest(a.data_dir / "train.jsonl", a.limit),
                          augment_p=cfg["augment_p"], image_size=cfg["image_size"])
@@ -82,7 +86,8 @@ trainer = SFTTrainer(
         warmup_ratio=0.03,
         weight_decay=0.01,
         optim="adamw_8bit",
-        bf16=True,
+        bf16=is_bf16_supported(),   # Quadro RTX (Turing) has no bf16 -> fp16
+        fp16=not is_bf16_supported(),
         logging_steps=10,
         save_strategy="steps",
         save_steps=cfg["save_steps"],

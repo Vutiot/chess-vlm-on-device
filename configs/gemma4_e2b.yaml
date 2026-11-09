@@ -3,7 +3,8 @@
 model: unsloth/gemma-4-E2B-it
 run_name: gemma4-e2b-fen
 load_in_4bit: true          # QLoRA, fits the 8 GB RTX 4070 Laptop
-image_size: 448             # boards are 400x400; a fixed size keeps the visual-token count small
+image_size: 448             # boards are 400x400
+max_soft_tokens: 280        # Gemma 4 image-token budget (70/140/280/560/1120); try 140 for speed on phone
 lora_r: 16
 lora_alpha: 16
 finetune_vision_layers: true   # piece glyphs differ a lot between board themes
