@@ -105,3 +105,13 @@ class FenSFTDataset:
 
     def __getitem__(self, i: int) -> dict:
         return {"messages": to_messages(self.load_image(i), self.rows[i]["fen"])}
+
+    def to_hf(self):
+        """Recent TRL only accepts a `datasets.Dataset`: wrap the manifest and build the chat
+        samples (with augmentation) lazily, at access time, via `with_transform`."""
+        from datasets import Dataset
+
+        def transform(batch: dict) -> dict:
+            return {"messages": [self[i]["messages"] for i in batch["idx"]]}
+
+        return Dataset.from_dict({"idx": list(range(len(self)))}).with_transform(transform)
