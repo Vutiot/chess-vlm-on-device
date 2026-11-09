@@ -28,6 +28,7 @@ ap.add_argument("--split", default="test")
 ap.add_argument("--n", type=int, default=200)
 ap.add_argument("--quants", nargs="+", default=["f16", "q8_0", "q4"])
 ap.add_argument("--out", type=Path, required=True)
+ap.add_argument("--scope", choices=["lm", "vision"], default="lm", help="which part to quantize (the other stays 16-bit)")
 a = ap.parse_args()
 cfg = yaml.safe_load(open(a.config))
 
@@ -51,10 +52,14 @@ for k, v in (cfg.get("image_processor") or {}).items():
     setattr(processor.image_processor, k, v)
 FastVisionModel.for_inference(model)
 
+def is_vision(n):
+    return any(k in n for k in ("vision", "connector", "projector"))
+
+
 lin = {n: m for n, m in model.named_modules()
-       if isinstance(m, torch.nn.Linear) and "vision" not in n and "connector" not in n
-       and "projector" not in n and m.weight.shape[1] % 32 == 0}
-print(f"{len(lin)} language-model linear layers quantized", file=sys.stderr)
+       if isinstance(m, torch.nn.Linear) and is_vision(n) == (a.scope == "vision")
+       and m.weight.shape[1] % 32 == 0}
+print(f"{len(lin)} {a.scope} linear layers quantized", file=sys.stderr)
 orig = {n: m.weight.data.clone() for n, m in lin.items()}
 
 ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl"), image_size=cfg["image_size"])
@@ -62,6 +67,6 @@ res = {}
 for q in a.quants:
     for n, m in lin.items():
         m.weight.data = {"f16": lambda w: w, "q8_0": q8_0, "q4": q4}[q](orig[n])
-    res[q] = evaluate(model, processor, ds, a.n, a.out.parent / f"simq_{q}_preds.jsonl")
+    res[q] = evaluate(model, processor, ds, a.n, a.out.parent / f"simq_{a.scope}_{q}_preds.jsonl")
     print(q, res[q], flush=True)
 json.dump(res, open(a.out, "w"), indent=2)
