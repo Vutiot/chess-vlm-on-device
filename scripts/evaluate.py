@@ -20,9 +20,17 @@ ap.add_argument("--image-size", type=int, default=448)
 ap.add_argument("--data-dir", type=Path, default=ROOT / "data")
 ap.add_argument("--load-in-4bit", action="store_true")
 ap.add_argument("--max-soft-tokens", type=int, default=None, help="Gemma 4 image-token budget")
+ap.add_argument("--config", type=Path, default=None, help="training yaml: reuse its image settings")
 a = ap.parse_args()
 
 model, processor = FastVisionModel.from_pretrained(a.model, load_in_4bit=a.load_in_4bit)
+if a.config:
+    import yaml
+    cfg = yaml.safe_load(open(a.config))
+    a.image_size = cfg.get("image_size", a.image_size)
+    a.max_soft_tokens = a.max_soft_tokens or cfg.get("max_soft_tokens")
+    for k, v in (cfg.get("image_processor") or {}).items():
+        setattr(processor.image_processor, k, v)
 if a.max_soft_tokens:
     processor.image_processor.max_soft_tokens = a.max_soft_tokens
 FastVisionModel.for_inference(model)

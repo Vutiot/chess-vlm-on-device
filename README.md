@@ -20,7 +20,9 @@ need extra data, see "Next steps".
 | config | model | why | on-phone size (Q4) |
 |---|---|---|---|
 | `configs/gemma4_e2b.yaml` | Gemma 4 E2B (Apr 2026) | Google's on-device model, LiteRT-LM / AICore / llama.cpp support, vision built in | ~3 GB |
+| `configs/gemma4_e4b.yaml` | Gemma 4 E4B | bigger sibling if E2B plateaus | ~5 GB |
 | `configs/qwen35_0p8b.yaml` | Qwen3.5-0.8B | smallest natively multimodal recent model | ~0.6 GB |
+| `configs/smolvlm_256m.yaml` | SmolVLM-256M-Instruct | smallest usable VLM (no ~100M VLM exists), llama.cpp support | ~0.2 GB |
 
 ## Usage (WSL, RTX 4070 Laptop 8 GB)
 

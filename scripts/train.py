@@ -46,6 +46,8 @@ model, processor = FastVisionModel.from_pretrained(
 if cfg.get("max_soft_tokens") and hasattr(processor, "image_processor"):
     # Gemma 4 visual-token budget (70/140/280/560/1120). Fewer tokens = faster prefill on the phone.
     processor.image_processor.max_soft_tokens = cfg["max_soft_tokens"]
+for k, v in (cfg.get("image_processor") or {}).items():  # e.g. SmolVLM tiling
+    setattr(processor.image_processor, k, v)
 
 train_ds = FenSFTDataset(read_manifest(a.data_dir / "train.jsonl", a.limit),
                          augment_p=cfg["augment_p"], image_size=cfg["image_size"])
