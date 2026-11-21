@@ -31,6 +31,8 @@ ap.add_argument("--out-dir", type=Path, default=ROOT / "outputs")
 ap.add_argument("--limit", type=int, default=None, help="use only N train samples (smoke test)")
 ap.add_argument("--max-steps", type=int, default=-1)
 ap.add_argument("--report-to", default="none", help="wandb | tensorboard | none")
+ap.add_argument("--eval-steps", type=int, default=0, help="if >0, compute val loss every N steps")
+ap.add_argument("--eval-n", type=int, default=200, help="val images used for the periodic val loss")
 ap.add_argument("--baseline-only", action="store_true", help="evaluate the base model and exit")
 a = ap.parse_args()
 cfg = yaml.safe_load(open(a.config))
@@ -76,6 +78,8 @@ trainer = SFTTrainer(
     processing_class=processor,
     data_collator=UnslothVisionDataCollator(model, processor),
     train_dataset=train_ds.to_hf(),
+    eval_dataset=(FenSFTDataset(val_ds.rows[:a.eval_n], image_size=cfg["image_size"]).to_hf()
+                  if a.eval_steps else None),
     args=SFTConfig(
         output_dir=str(out),
         run_name=run,
@@ -91,6 +95,10 @@ trainer = SFTTrainer(
         bf16=is_bf16_supported(),   # Quadro RTX (Turing) has no bf16 -> fp16
         fp16=not is_bf16_supported(),
         logging_steps=10,
+        eval_strategy="steps" if a.eval_steps else "no",
+        eval_steps=a.eval_steps or None,
+        eval_on_start=bool(a.eval_steps),
+        per_device_eval_batch_size=cfg["batch_size"],
         save_strategy="steps",
         save_steps=cfg["save_steps"],
         save_total_limit=3,
@@ -105,6 +113,10 @@ trainer = SFTTrainer(
     ),
 )
 trainer.train(resume_from_checkpoint=any(out.glob("checkpoint-*")) or None)
+import torch  # noqa: E402
+print("peak_mem_GB", round(torch.cuda.max_memory_allocated() / 1e9, 2))
+if a.max_steps > 0 and a.max_steps < 50:  # short run (memory measurement / smoke test): skip saving + eval
+    sys.exit()
 
 model.save_pretrained(out / "lora")
 processor.save_pretrained(out / "lora")

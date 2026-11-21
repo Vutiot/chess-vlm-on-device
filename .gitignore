@@ -3,3 +3,6 @@ outputs/
 __pycache__/
 *.bmp
 unsloth_compiled_cache/
+logs/
+*.gguf
+*.safetensors
