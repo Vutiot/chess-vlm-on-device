@@ -123,7 +123,7 @@ board images, or the base models and weights derived from them, which keep their
 
 ## Tests
 
-`pytest -q` (needs only `pytest`: no GPU, PyTorch or dataset).
+`pytest -q` (needs only `pytest` and `pillow`: no GPU, PyTorch or dataset).
 
 ## Next steps
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import random
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageFilter
@@ -122,12 +123,23 @@ class FenSFTDataset:
 
     def __init__(self, rows: list[dict], augment_p: float = 0.0, image_size: int | None = None, seed: int = 0):
         self.rows, self.augment_p, self.image_size = rows, augment_p, image_size
-        self.rng = random.Random(seed)
+        self.seed, self.rng, self._worker_seed = seed, random.Random(seed), None
+
+    def _seed_worker(self) -> None:
+        """Each DataLoader worker gets a copy of self.rng: without this, all of them draw the same
+        augmentations. Done here because transformers' Trainer sets its own worker_init_fn. The
+        worker's torch seed differs per worker and per epoch, and follows the training seed."""
+        tud = sys.modules.get("torch.utils.data")  # always loaded inside a worker
+        info = tud.get_worker_info() if tud else None
+        if info is not None and info.seed != self._worker_seed:
+            self._worker_seed = info.seed
+            self.rng = random.Random(f"{self.seed}-{info.seed}")
 
     def __len__(self) -> int:
         return len(self.rows)
 
     def load_image(self, i: int, train: bool = True) -> Image.Image:
+        self._seed_worker()
         img = Image.open(self.rows[i]["image"]).convert("RGB")
         if train and self.augment_p and self.rng.random() < self.augment_p:
             img = augment(img, self.rng)
