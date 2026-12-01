@@ -73,6 +73,10 @@ def test_score_normalises_the_prediction_before_comparing():
     assert score("44/8/8/8/8/8/8/8", EMPTY) == {"exact": 1.0, "squares": 1.0, "valid": 1.0}
 
 
+def test_score_normalises_the_target_before_comparing():
+    assert score(EMPTY, "44/8/8/8/8/8/8/8") == {"exact": 1.0, "squares": 1.0, "valid": 1.0}
+
+
 def test_score_counts_each_wrong_square():
     one_wrong = score("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNq", START)
     assert one_wrong == {"exact": 0.0, "squares": 63 / 64, "valid": 1.0}

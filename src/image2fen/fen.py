@@ -63,4 +63,4 @@ def score(pred_text: str, target: str) -> dict:
     if pg is None:
         return {"exact": 0.0, "squares": 0.0, "valid": 0.0}
     ok = sum(p == t for pr, tr in zip(pg, tg) for p, t in zip(pr, tr))
-    return {"exact": float(grid_to_board(pg) == target), "squares": ok / 64, "valid": 1.0}
+    return {"exact": float(pg == tg), "squares": ok / 64, "valid": 1.0}
