@@ -9,3 +9,5 @@ unsloth_compiled_cache/
 logs/
 *.gguf
 *.safetensors
+# Raw llama.cpp output with local paths; report.json and report.md are kept
+results/eval/*/predictions.jsonl

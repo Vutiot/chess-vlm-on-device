@@ -83,6 +83,12 @@ PYTHONPATH=~/llama.cpp/gguf-py $P -m gguf.scripts.gguf_dump --no-tensors \
 
 ## Réévaluer (PAS ENCORE LANCÉ)
 
+`scripts/run_after_reboot.sh` enchaîne tout ceci : la copie corrigée du mmproj, les réévaluations (SmolVLM
+Q8_0 avec les deux mmproj, Gemma QAT et d'origine en Q4_0) et la baseline CNN. Il refuse de démarrer si la
+VM n'a pas redémarré, si le GPU est occupé ou s'il reste moins de 5 Go. Voir d'abord les commandes avec
+`scripts/run_after_reboot.sh --dry-run`. Les commandes ci-dessous permettent de lancer une réévaluation à
+la main.
+
 À lancer après le redémarrage de la VM, sur CPU, quand plus rien d'autre ne tourne. Ce sont les 50 mêmes
 images de val. Utiliser de nouveaux noms de fichiers pour garder les anciens logs.
 

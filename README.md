@@ -85,7 +85,8 @@ Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `
 ## Remarks
 
 - For clean diagrams, a small CNN that classifies each of the 64 squares is the obvious lighter
-  alternative. It was not trained or measured here. The bet on a VLM is robustness to arbitrary
+  alternative. The code is ready (`scripts/train_cnn_baseline.py`, 289k weights, 1.2 MB) but the model has
+  not been trained or measured yet. It needs a straight board that fills the image. The bet on a VLM is robustness to arbitrary
   inputs (cropped screenshots, photos, books) with a single model. The current models do not show
   that robustness yet, see "Limits".
 - Augmentation keeps the geometry (no flip/rotation: they change the FEN): rescale, borders,
