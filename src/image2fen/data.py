@@ -82,15 +82,16 @@ def read_manifest(path: Path, limit: int | None = None) -> list[dict]:
     return rows[:limit] if limit else rows
 
 
-def augment(img: Image.Image, rng: random.Random) -> Image.Image:
+def augment(img: Image.Image, rng: random.Random, border: bool = True) -> Image.Image:
     """Geometry-preserving augmentation only: the board must stay axis-aligned and fully visible
-    (no flips/rotations, they would change the label)."""
+    (no flips/rotations, they would change the label). border=False keeps the board edge to edge, for
+    models that cut it into 64 equal squares."""
     w, h = img.size
     # random rescale (phone screenshots come at all sizes)
     s = rng.uniform(0.5, 1.3)
     img = img.resize((max(64, int(w * s)), max(64, int(h * s))), Image.BICUBIC)
     # small margin / border around the board, like a cropped screenshot
-    if rng.random() < 0.3:
+    if rng.random() < 0.3 and border:
         pad = rng.randint(2, max(3, img.width // 12))
         bg = Image.new("RGB", (img.width + 2 * pad, img.height + 2 * pad),
                        tuple(rng.randint(0, 255) for _ in range(3)))
@@ -127,8 +128,9 @@ def to_messages(img: Image.Image, fen: str | None = None) -> list[dict]:
 class FenSFTDataset:
     """Map-style dataset, opens images lazily so 78k samples cost no RAM."""
 
-    def __init__(self, rows: list[dict], augment_p: float = 0.0, image_size: int | None = None, seed: int = 0):
-        self.rows, self.augment_p, self.image_size = rows, augment_p, image_size
+    def __init__(self, rows: list[dict], augment_p: float = 0.0, image_size: int | None = None, seed: int = 0,
+                 border: bool = True):
+        self.rows, self.augment_p, self.image_size, self.border = rows, augment_p, image_size, border
         self.seed, self.rng, self._worker_seed = seed, random.Random(seed), None
 
     def _seed_worker(self) -> None:
@@ -148,7 +150,7 @@ class FenSFTDataset:
         self._seed_worker()
         img = Image.open(self.rows[i]["image"]).convert("RGB")
         if train and self.augment_p and self.rng.random() < self.augment_p:
-            img = augment(img, self.rng)
+            img = augment(img, self.rng, self.border)
         return resize_board(img, self.image_size)
 
     def __getitem__(self, i: int) -> dict:
