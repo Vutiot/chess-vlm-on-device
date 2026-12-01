@@ -205,3 +205,46 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
 - **GGUF :** `results/checksums.sha256` donne le SHA-256 des 9 fichiers évalués en section 3 (6 modèles
   de texte et 3 mmproj Q8_0). Depuis la racine du dépôt, avec les fichiers dans `outputs/` :
   `sha256sum -c results/checksums.sha256`.
+
+## 7. Validateur de FEN et abstention
+
+`src/image2fen/validate.py` rejette les plateaux impossibles aux échecs. Il vérifie : 8 rangées de
+8 cases, exactement un roi par camp, aucun pion sur les rangées 1 et 8, au plus 16 pièces et 8 pions par
+camp, et des promotions possibles (avec la couleur de case des fous). Il n'utilise pas `python-chess` et
+ne voit que la position, pas le trait. L'application peut **s'abstenir** quand un plateau est rejeté.
+
+Mesure faite sur les prédictions enregistrées des 35 scores publiés (`configs/published.yaml`), sans
+relancer de modèle : `python scripts/measure_validator.py`, détail complet dans
+`results/validator.json`. Couverture = part des réponses acceptées. Précision = part d'exact parmi les
+réponses acceptées, à comparer au score exact sans abstention.
+
+| Modèle et jeu | n | Erreurs | Erreurs rejetées (dont FEN mal formés) | Bonnes réponses rejetées | Couverture | Exact sans → précision avec abstention |
+|---|---|---|---|---|---|---|
+| SmolVLM, test Kaggle | 1 000 | 2 | 2 (2) | 0 | 99,8 % | 99,8 % → 100,0 % |
+| Gemma, test Kaggle | 1 000 | 23 | 6 (1) | 0 | 99,4 % | 97,7 % → 98,3 % |
+| Gemma QAT HF QLoRA, val Kaggle | 500 | 174 | 35 (3) | 0 | 93,0 % | 65,2 % → 70,1 % |
+| SmolVLM paulprt, texte Q4 simulé, test paulprt | 200 | 7 | 6 (3) | 0 | 97,0 % | 96,5 % → 99,5 % |
+| SmolVLM GGUF Q8_0, val Kaggle | 50 | 3 | 3 (3) | 0 | 94,0 % | 94,0 % → 100,0 % |
+| Gemma GGUF Q4_0, val Kaggle | 50 | 19 | 9 (8) | 0 | 82,0 % | 62,0 % → 75,6 % |
+| Gemma QAT GGUF Q4_0, val Kaggle | 50 | 50 | 43 (1) | 0 | 14,0 % | 0,0 % → 0,0 % |
+| Gemma Kaggle, test paulprt | 100 | 94 | 42 (20) | 0 | 58,0 % | 6,0 % → 10,3 % |
+| Gemma paulprt, test Kaggle | 500 | 500 | 407 (30) | 0 | 18,6 % | 0,0 % → 0,0 % |
+| SmolVLM Kaggle, 15 plateaux | 15 | 10 | 10 (10) | 0 | 33,3 % | 33,3 % → 100,0 % |
+| Gemma Kaggle, 15 plateaux | 15 | 11 | 6 (3) | 0 | 60,0 % | 26,7 % → 44,4 % |
+
+- **Aucune bonne réponse n'est rejetée**, quel que soit le run (10 160 prédictions au total, dont
+  beaucoup portent sur les mêmes images). Sur les 159 159 vraies positions des jeux (Kaggle, paulprt et
+  les 15 plateaux), **16 (0,01 %)** seraient rejetées : 1 de Kaggle (train) et 15 de paulprt (14 train,
+  1 val). Au moins un exemple par motif et par jeu a été relu : il s'agit bien de positions impossibles
+  (par exemple 9 pions blancs ou plus).
+- **Le validateur est bien plus utile quand le modèle se trompe beaucoup.** Dans les cas favorables, il
+  reste peu d'erreurs à intercepter : Gemma sur le test Kaggle passe de 97,7 % à 98,3 % de précision
+  avec 99,4 % de couverture. Sur ce jeu, 17 erreurs sur 23 passent quand même : ce sont des plateaux
+  plausibles mais faux.
+- **Sur des plateaux inconnus, il ne suffit pas.** Gemma entraîné sur Kaggle n'a que 10,3 % de
+  précision sur les réponses acceptées de paulprt (58 % de couverture). Quand presque tout est faux,
+  accepter une réponse ne dit pas grand-chose.
+- Une partie des rejets vient des FEN mal formés, déjà comptés dans « FEN valides ».
+- Le validateur peut aussi rejeter la bonne réponse sur une photo d'un plateau impossible : utile
+  contre les erreurs de lecture, moins pour des exercices artificiels.
+- **Ne pas faire la moyenne de ces lignes :** les mêmes images reviennent dans plusieurs runs.

@@ -1,0 +1,38 @@
+# Predictions behind each published score of results/README.md (files are outside git).
+# exact / squares: published percentages (squares: null when not published).
+# dataset: a file of configs/datasets/. Targets are checked against its first n rows.
+- {id: s1-smol-base-val, section: 1, dataset: kaggle_val, predictions: outputs/smolvlm-256m-fen_20261109-1045/val_preds_base.jsonl, n: 100, exact: 0, squares: 0}
+- {id: s1-smol-train, section: 1, dataset: kaggle_train, predictions: outputs/smolvlm-256m-fen_20261109-0943/lora/train_preds.jsonl, n: 200, exact: 100, squares: 100}
+- {id: s1-smol-val, section: 1, dataset: kaggle_val, predictions: outputs/smolvlm-256m-fen_20261109-0943/val_preds.jsonl, n: 500, exact: 99.4, squares: 99.60}
+- {id: s1-smol-test, section: 1, dataset: kaggle_test, predictions: outputs/smolvlm-256m-fen_20261109-0943/lora/test_preds.jsonl, n: 1000, exact: 99.8, squares: 99.80}
+- {id: s1-gemma-base-val, section: 1, dataset: kaggle_val, predictions: outputs/gemma4-e2b-fen_20261109-0743/val_preds_base.jsonl, n: 100, exact: 0, squares: 8.5}
+- {id: s1-gemma-train, section: 1, dataset: kaggle_train, predictions: outputs/gemma4-e2b-fen_20261109-0759/lora/train_preds.jsonl, n: 200, exact: 98.5, squares: 99.97}
+- {id: s1-gemma-val, section: 1, dataset: kaggle_val, predictions: outputs/gemma4-e2b-fen_20261109-0759/val_preds.jsonl, n: 500, exact: 97.8, squares: 99.96}
+- {id: s1-gemma-test, section: 1, dataset: kaggle_test, predictions: outputs/gemma4-e2b-fen_20261109-0759/lora/test_preds.jsonl, n: 1000, exact: 97.7, squares: 99.84}
+- {id: s2-smol-unsloth, section: 2, dataset: kaggle_val, predictions: outputs/smolvlm-256m-fen_20261120-1351/val_preds.jsonl, n: 500, exact: 99.2, squares: 99.79}
+- {id: s2-smol-hf-lora, section: 2, dataset: kaggle_val, predictions: outputs/smolvlm-256m-fen-hf_20261120-2235/val_preds.jsonl, n: 500, exact: 99.2, squares: 99.59}
+- {id: s2-smol-hf-full, section: 2, dataset: kaggle_val, predictions: outputs/smolvlm-256m-fen-hf-full_20261120-2146/val_preds.jsonl, n: 500, exact: 100, squares: 100}
+- {id: s2-gemma-qat-unsloth, section: 2, dataset: kaggle_val, predictions: outputs/gemma4-e2b-qat-fen_20261120-1742/val_preds.jsonl, n: 500, exact: 97.6, squares: 99.15}
+- {id: s2-gemma-qat-hf-qlora, section: 2, dataset: kaggle_val, predictions: outputs/gemma4-e2b-qat-fen-hf_20261121-0053/val_preds.jsonl, n: 500, exact: 65.2, squares: 98.28}
+- {id: s2-gemma-qat-hf6, section: 2, dataset: kaggle_val, predictions: outputs/gemma4-e2b-qat-fen-hf6_20261121-0714/val_preds.jsonl, n: 500, exact: 98.4, squares: 99.57}
+- {id: s3-smol-q4_k_m, section: 3, dataset: kaggle_val, predictions: logs/gguf_smol_q4_k_m_val50.jsonl, n: 50, exact: 98, squares: 98.0}
+- {id: s3-smol-q8_0, section: 3, dataset: kaggle_val, predictions: logs/gguf_smol_q8_0_val50.jsonl, n: 50, exact: 94, squares: 94.0}
+- {id: s3-gemma-orig-q8_0, section: 3, dataset: kaggle_val, predictions: logs/gguf_gemma_orig_q8_0_val50.jsonl, n: 50, exact: 98, squares: 99.97}
+- {id: s3-gemma-orig-q4_0, section: 3, dataset: kaggle_val, predictions: logs/gguf_gemma_orig_q4_0_val50.jsonl, n: 50, exact: 62, squares: 82.7}
+- {id: s3-gemma-qat-q8_0, section: 3, dataset: kaggle_val, predictions: logs/gguf_gemma_qat_q8_0_val50.jsonl, n: 50, exact: 96, squares: 98.0}
+- {id: s3-gemma-qat-q4_0, section: 3, dataset: kaggle_val, predictions: logs/gguf_gemma_qat_q4_0_val50.jsonl, n: 50, exact: 0, squares: 79.2}
+- {id: s4-text-f16, section: 4, dataset: paulprt_test, predictions: logs/simq/simq_f16_preds.jsonl, n: 200, exact: 99.5, squares: null}
+- {id: s4-text-q8_0, section: 4, dataset: paulprt_test, predictions: logs/simq/simq_q8_0_preds.jsonl, n: 200, exact: 99.5, squares: null}
+- {id: s4-text-q4, section: 4, dataset: paulprt_test, predictions: logs/simq/simq_q4_preds.jsonl, n: 200, exact: 96.5, squares: null}
+- {id: s4-vision-q8_0, section: 4, dataset: paulprt_test, predictions: logs/simq/simq_vision_q8_0_preds.jsonl, n: 200, exact: 99.5, squares: null}
+- {id: s4-vision-q4, section: 4, dataset: paulprt_test, predictions: logs/simq/simq_vision_q4_preds.jsonl, n: 200, exact: 100, squares: null}
+- {id: s5-smol-kaggle-paulprt, section: 5, dataset: paulprt_test, predictions: outputs/smolvlm-256m-fen_20261109-0943/lora/ptest_preds.jsonl, n: 100, exact: 0, squares: 3.2}
+- {id: s5-gemma-kaggle-paulprt, section: 5, dataset: paulprt_test, predictions: outputs/gemma4-e2b-fen_20261109-0759/lora/ptest_preds.jsonl, n: 100, exact: 6, squares: 46.1}
+- {id: s5-smol-kaggle-ood15, section: 5, dataset: ood15, predictions: outputs/smolvlm-256m-fen_20261109-0943/lora/real_preds.jsonl, n: 15, exact: 33.3, squares: 33}
+- {id: s5-gemma-kaggle-ood15, section: 5, dataset: ood15, predictions: outputs/gemma4-e2b-fen_20261109-0759/lora/real_preds.jsonl, n: 15, exact: 26.7, squares: 77}
+- {id: s5-smol-paulprt-paulprt, section: 5, dataset: paulprt_test, predictions: logs/post_smolvlm_256m_paulprt_preds.jsonl, n: 500, exact: 99.6, squares: 99.98}
+- {id: s5-gemma-paulprt-paulprt, section: 5, dataset: paulprt_test, predictions: logs/post_gemma4_e2b_paulprt_preds.jsonl, n: 500, exact: 100, squares: 100}
+- {id: s5-smol-paulprt-kaggle, section: 5, dataset: kaggle_test, predictions: logs/post_smolvlm_256m_kaggle_preds.jsonl, n: 500, exact: 0, squares: 4.0}
+- {id: s5-gemma-paulprt-kaggle, section: 5, dataset: kaggle_test, predictions: logs/post_gemma4_e2b_kaggle_preds.jsonl, n: 500, exact: 0, squares: 70.6}
+- {id: s5-smol-paulprt-ood15, section: 5, dataset: ood15, predictions: logs/post_smolvlm_256m_real_preds.jsonl, n: 15, exact: 6.7, squares: 12}
+- {id: s5-gemma-paulprt-ood15, section: 5, dataset: ood15, predictions: logs/post_gemma4_e2b_real_preds.jsonl, n: 15, exact: 13.3, squares: 76}
