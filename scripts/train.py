@@ -23,6 +23,7 @@ from trl import SFTConfig, SFTTrainer  # noqa: E402
 
 from image2fen.data import FenSFTDataset, read_manifest  # noqa: E402
 from image2fen.infer import evaluate  # noqa: E402
+from image2fen.revisions import unsloth_model  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("config", type=Path)
@@ -42,7 +43,7 @@ out = a.out_dir / run
 out.mkdir(parents=True, exist_ok=True)
 
 model, processor = FastVisionModel.from_pretrained(
-    cfg["model"], load_in_4bit=cfg["load_in_4bit"], use_gradient_checkpointing="unsloth",
+    **unsloth_model(cfg["model"], cfg["load_in_4bit"]), load_in_4bit=cfg["load_in_4bit"], use_gradient_checkpointing="unsloth",
 )
 
 if cfg.get("max_soft_tokens") and hasattr(processor, "image_processor"):

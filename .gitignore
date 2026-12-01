@@ -1,6 +1,7 @@
 data/
 outputs/
 __pycache__/
+*.egg-info/
 *.bmp
 unsloth_compiled_cache/
 logs/

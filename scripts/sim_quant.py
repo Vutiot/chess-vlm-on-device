@@ -19,6 +19,7 @@ from unsloth import FastVisionModel  # noqa: E402
 
 from image2fen.data import FenSFTDataset, read_manifest  # noqa: E402
 from image2fen.infer import evaluate  # noqa: E402
+from image2fen.revisions import unsloth_model  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model")
@@ -46,7 +47,7 @@ def q4(w):
     return (((b - lo) / s).round().clamp(0, 15) * s + lo).reshape(w.shape).to(w.dtype)
 
 
-model, processor = FastVisionModel.from_pretrained(a.model, load_in_4bit=False)
+model, processor = FastVisionModel.from_pretrained(**unsloth_model(a.model, False), load_in_4bit=False)
 model = model.merge_and_unload() if hasattr(model, "merge_and_unload") else model
 for k, v in (cfg.get("image_processor") or {}).items():
     setattr(processor.image_processor, k, v)

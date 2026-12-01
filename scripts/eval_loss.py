@@ -9,6 +9,7 @@ from unsloth import FastVisionModel, is_bf16_supported
 from unsloth.trainer import UnslothVisionDataCollator
 from trl import SFTConfig, SFTTrainer
 from image2fen.data import FenSFTDataset, read_manifest
+from image2fen.revisions import unsloth_model
 
 ap = argparse.ArgumentParser()
 ap.add_argument("config", type=Path); ap.add_argument("run_dir", type=Path)
@@ -19,7 +20,7 @@ cfg = yaml.safe_load(open(a.config))
 ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl", a.n), image_size=cfg["image_size"]).to_hf()
 cks = [(0, cfg["model"])] + sorted((int(p.name.split("-")[1]), str(p)) for p in a.run_dir.glob("checkpoint-*"))
 for step, path in cks:
-    model, proc = FastVisionModel.from_pretrained(path, load_in_4bit=cfg["load_in_4bit"])
+    model, proc = FastVisionModel.from_pretrained(**unsloth_model(path, cfg["load_in_4bit"]), load_in_4bit=cfg["load_in_4bit"])
     if cfg.get("max_soft_tokens") and hasattr(proc, "image_processor"):
         proc.image_processor.max_soft_tokens = cfg["max_soft_tokens"]
     for k, v in (cfg.get("image_processor") or {}).items():

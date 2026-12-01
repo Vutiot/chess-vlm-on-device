@@ -10,6 +10,7 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from trl import SFTConfig, SFTTrainer
 from image2fen.data import FenSFTDataset, read_manifest
 from image2fen.infer import evaluate
+from image2fen.revisions import pinned
 
 ap = argparse.ArgumentParser()
 ap.add_argument("config", type=Path); ap.add_argument("--data-dir", type=Path, default=ROOT / "data")
@@ -23,7 +24,7 @@ ap.add_argument("--resume", type=Path, help="checkpoint dir to resume from (reus
 ap.add_argument("--lr", type=float, help="override LR (full FT needs a much lower LR than LoRA)")
 a = ap.parse_args(); cfg = yaml.safe_load(open(a.config))
 run = f"{cfg['run_name']}-hf{'-full' if a.full else ''}{a.unfreeze_last if a.unfreeze_last is not None else ''}_{datetime.now():%Y%m%d-%H%M}"; out = a.resume.parent if a.resume else a.out_dir / run; out.mkdir(parents=True, exist_ok=True)
-model_id = cfg["model"]
+model_id = cfg["model"]; rev = pinned(model_id)
 if a.unfreeze_last is not None: a.full = True
 bf16 = False  # Gemma: NaN under fp16 autocast; bf16 autocast unsupported on Turing (CC 7.5) -> plain fp32
 fp16 = "gemma" not in model_id.lower() and not bf16          # Turing: no bf16; Gemma refuses fp16 -> fp32 (as Unsloth did)
@@ -34,7 +35,7 @@ dmap = {"": 0}
 if a.unfreeze_last is not None:  # 2.3B per-layer embedding table + audio do not fit next to the trainable weights
     from accelerate import infer_auto_device_map, init_empty_weights
     from transformers import AutoConfig
-    with init_empty_weights(): _m = AutoModelForImageTextToText.from_config(AutoConfig.from_pretrained(model_id))
+    with init_empty_weights(): _m = AutoModelForImageTextToText.from_config(AutoConfig.from_pretrained(model_id, revision=rev))
     dmap = {n: 0 for n, _ in _m.named_children()}; dmap = {}
     for n, c in _m.model.named_children():
         if n == "language_model":
@@ -43,12 +44,12 @@ if a.unfreeze_last is not None:  # 2.3B per-layer embedding table + audio do not
         else:
             dmap[f"model.{n}"] = "cpu" if "audio" in n else 0
     dmap["lm_head"] = 0; del _m
-model = AutoModelForImageTextToText.from_pretrained(model_id, quantization_config=q, dtype=dtype, device_map=dmap)
+model = AutoModelForImageTextToText.from_pretrained(model_id, revision=rev, quantization_config=q, dtype=dtype, device_map=dmap)
 if a.unfreeze_last is not None:  # keep the 4.4 GiB per-layer table on CPU for real (accelerate would page it to the GPU)
     from accelerate.hooks import remove_hook_from_module
     _e = model.model.language_model.embed_tokens_per_layer; remove_hook_from_module(_e); _e.to("cpu")
     _f = _e.forward; _e.forward = lambda ids, *x, **k: _f(ids.to("cpu"), *x, **k).to("cuda:0")
-proc = AutoProcessor.from_pretrained(model_id)
+proc = AutoProcessor.from_pretrained(model_id, revision=rev)
 if cfg.get("max_soft_tokens") and hasattr(proc, "image_processor"):
     proc.image_processor.max_soft_tokens = cfg["max_soft_tokens"]
 for k, v in (cfg.get("image_processor") or {}).items():

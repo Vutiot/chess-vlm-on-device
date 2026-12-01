@@ -168,3 +168,25 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
 - Pas de FEN commun entre les 500 images de test paulprt et les 56 144 images d'entraînement. Le test
   paulprt complet (2 000 images) en partage un avec l'entraînement, la val (1 000) deux. Val et test
   paulprt viennent du fichier de test officiel.
+
+## 6. Reproductibilité
+
+- **Dépendances :** `requirements-lock.txt` et `pyproject.toml` donnent les versions installées sur la
+  VM le 01/12/2026. Le venv n'a pas été figé au moment des runs de novembre : rien ne prouve qu'il
+  était identique à cette date.
+- **Modèles de base :** les révisions sont épinglées dans `src/image2fen/revisions.py`, à partir du
+  cache Hugging Face de la VM.
+  - SmolVLM : le cache contient deux révisions. Les dates des snapshots et le template enregistré avec
+    les adapters indiquent que les runs du 09/11 (test, paulprt, GGUF) ont utilisé `7e3e67ed`, la
+    version épinglée, et ceux du 20/11 `d039ab0d`. Les poids et les réglages d'image sont les mêmes ;
+    le template ne change que pour des contenus en texte brut, que ce projet n'utilise pas. Les
+    prompts sont donc identiques.
+  - Gemma d'origine en QLoRA : en 4-bit, Unsloth remplace `unsloth/gemma-4-E2B-it` par
+    `unsloth/gemma-4-E2B-it-unsloth-bnb-4bit` et ignore la révision demandée. Le code demande donc
+    directement ce second dépôt, celui que citent les adapters.
+  - Gemma 4 E4B n'est pas dans le cache : aucune révision n'est épinglée (avertissement au chargement).
+  - **Limite :** quand Unsloth charge un dossier LoRA (`evaluate.py`, `export_gguf.py`, `eval_loss.py`,
+    `sim_quant.py`), il prend le modèle de base **sans révision**. `merge_lora.py` et
+    `merge_lora_manual.py` utilisent bien la révision épinglée.
+- **llama.cpp :** commit `5f837145d86ecc62333f3b83835c64275fdaa90e`, cloné sur la VM le 20/11/2026 et
+  inchangé depuis.

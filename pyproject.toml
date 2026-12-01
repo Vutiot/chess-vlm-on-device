@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "image2fen"
+version = "0.1.0"
+description = "Chess board image to FEN with a small fine-tuned VLM"
+readme = "README.md"
+requires-python = "==3.12.*"
+# Exact versions read from the venv on 2026-12-01 (Python 3.12.3). They are the versions installed on
+# that date; the venv was not snapshotted at the time of the November runs.
+# requirements-lock.txt has the full list, with the transitive dependencies.
+dependencies = ["pillow==13.0.0"]
+
+[project.optional-dependencies]
+data = ["kaggle==2.2.5", "pyarrow==26.0.1"]
+train = [
+    "accelerate==1.15.0",
+    "bitsandbytes==0.50.2",
+    "datasets==4.8.5",
+    "huggingface_hub==1.33.0",
+    "peft==0.21.2",
+    "PyYAML==6.0.3",
+    "safetensors==0.8.0",
+    "torch==2.14.1",
+    "torchvision==0.29.2",
+    "tqdm==4.70.1",
+    "transformers==5.17.0",
+    "trl==1.15.0",
+    "unsloth==2026.11.3",
+]
+plot = ["matplotlib==3.11.2"]
+dev = ["pytest==9.2.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

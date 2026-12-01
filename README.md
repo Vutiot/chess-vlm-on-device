@@ -33,6 +33,17 @@ need extra data, see "Next steps".
 | `configs/qwen35_0p8b.yaml` | Qwen3.5-0.8B | smallest natively multimodal recent model | ~0.6 GB (estimate, not exported) |
 | `configs/smolvlm_256m.yaml` | SmolVLM-256M-Instruct | smallest usable VLM (no ~100M VLM exists), llama.cpp support | 0.23 GB (GGUF files: Q4_K_M + Q8_0 mmproj) |
 
+## Install
+
+```bash
+uv venv -p 3.12 ~/venvs/image2fen && source ~/venvs/image2fen/bin/activate
+uv pip install -r requirements-lock.txt && uv pip install --no-deps -e .
+```
+
+`pyproject.toml` pins the direct dependencies (extras `data`, `train`, `plot`, `dev`),
+`requirements-lock.txt` the whole environment (Linux x86_64, CUDA). Base models are loaded at the
+Hub revisions listed in `src/image2fen/revisions.py`.
+
 ## Usage (WSL, RTX 4070 Laptop 8 GB)
 
 ```bash

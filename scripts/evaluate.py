@@ -11,6 +11,7 @@ from unsloth import FastVisionModel  # noqa: E402
 
 from image2fen.data import FenSFTDataset, read_manifest  # noqa: E402
 from image2fen.infer import evaluate  # noqa: E402
+from image2fen.revisions import unsloth_model  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model", help="HF id or path to a saved lora/ dir")
@@ -23,7 +24,7 @@ ap.add_argument("--max-soft-tokens", type=int, default=None, help="Gemma 4 image
 ap.add_argument("--config", type=Path, default=None, help="training yaml: reuse its image settings")
 a = ap.parse_args()
 
-model, processor = FastVisionModel.from_pretrained(a.model, load_in_4bit=a.load_in_4bit)
+model, processor = FastVisionModel.from_pretrained(**unsloth_model(a.model, a.load_in_4bit), load_in_4bit=a.load_in_4bit)
 if a.config:
     import yaml
     cfg = yaml.safe_load(open(a.config))
