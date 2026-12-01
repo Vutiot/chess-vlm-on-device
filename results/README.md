@@ -11,9 +11,10 @@ Métriques (`src/image2fen/fen.py`) :
 
 Les pourcentages ont été recalculés le 01/12/2026 à partir des prédictions image par image. Ces
 prédictions et les logs (`logs/`, `outputs/`) sont hors git. Le dépôt ne contient que
-`results/runs/*/val_metrics.json` (validation, modèles entraînés sur Kaggle), `results/gguf_val50.json`
-et les graphes : les scores de test, hors distribution et de quantisation simulée ne sont donc pas
-vérifiables depuis le dépôt seul. Les poids n'y sont pas non plus.
+`results/runs/*/` (historique de loss et métriques de validation, modèles entraînés sur Kaggle),
+`results/run_metrics.json` (scores train et test Kaggle, temps et VRAM, extraits des logs),
+`results/gguf_val50.json` et les graphes. Les scores hors distribution et de quantisation simulée ne
+sont pas dans ces fichiers, et aucun score ne peut être recalculé sans les prédictions. Les poids n'y sont pas non plus.
 
 **Chaque section utilise ses propres runs. Ne pas combiner les chiffres de sections différentes.**
 
@@ -197,3 +198,7 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
 - **15 plateaux Lichess/Chess.com :** `data/ood15.csv` donne pour chacun le nom, la source, le thème, le
   FEN et le SHA-256 de l'image. Ni les images ni les URL d'origine ne sont dans le dépôt : le code et
   les URL qui les ont générées n'ont pas été retrouvés.
+- **Graphes :** `scripts/plot_10k_kaggle.py` et `scripts/plot_unsloth_vs_hf.py` ne lisent que
+  `results/` et écrivent dans `results/plots/`. `scripts/extract_run_metrics.py` recrée
+  `results/run_metrics.json` à partir des logs (hors git). `loss_10k_kaggle.png` n'a pas de script dans
+  le dépôt.

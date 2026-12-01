@@ -1,19 +1,22 @@
-"""Plots for the 10k Kaggle runs: training loss per step + final metrics (train200/val500/test1000)."""
+"""Plots for the 10k Kaggle runs: training loss per step + final metrics (train200/val500/test1000).
+Reads results/ only (see extract_run_metrics.py), no logs or checkpoints needed."""
 import json, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[1]
-OUT = R / "logs/plots_10k"; OUT.mkdir(parents=True, exist_ok=True)
+OUT = R / "results/plots"; OUT.mkdir(parents=True, exist_ok=True)
 RUNS = {
-    "Gemma 4 E2B (QLoRA 4-bit, 1 h 42)": ("outputs/gemma4-e2b-fen_20261109-0759", "#2a78d6"),
-    "SmolVLM-256M (LoRA 16-bit, 40 min)": ("outputs/smolvlm-256m-fen_20261109-0943", "#eb6834"),
+    "Gemma 4 E2B (QLoRA 4-bit, 1 h 42)": ("gemma4-e2b-fen_20261109-0759", "#2a78d6"),
+    "SmolVLM-256M (LoRA 16-bit, 40 min)": ("smolvlm-256m-fen_20261109-0943", "#eb6834"),
 }
-METRICS = {  # from logs/train200_*, run10k_* (val), test1000_*
-    "Gemma 4 E2B (QLoRA 4-bit, 1 h 42)": {"exact": [98.5, 97.8, 97.7], "squares": [99.97, 99.96, 99.84]},
-    "SmolVLM-256M (LoRA 16-bit, 40 min)": {"exact": [100.0, 99.4, 99.8], "squares": [100.0, 99.60, 99.80]},
-}
+SCORES = json.load(open(R / "results/run_metrics.json"))["scores"]
+METRICS = {}  # label -> metric -> [train, val, test] in %
+for label, (run, _) in RUNS.items():
+    val = json.load(open(R / "results/runs" / run / "val_metrics.json"))
+    by_split = [SCORES[run]["train"], val, SCORES[run]["test"]]
+    METRICS[label] = {k: [100 * m[k] for m in by_split] for k in ("exact", "squares")}
 SPLITS = ["Train\n(200 vues)", "Val\n(500)", "Test\n(1 000)"]
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 plt.rcParams.update({"font.size": 11, "axes.edgecolor": GRID, "axes.labelcolor": INK2,
@@ -22,12 +25,12 @@ plt.rcParams.update({"font.size": 11, "axes.edgecolor": GRID, "axes.labelcolor":
 
 # 1) loss train / eval (re-run of 2026-11-20 with val loss every 25 steps on 200 val images)
 EVAL_RUNS = {
-    "Gemma 4 E2B": ("outputs/gemma4-e2b-fen_20261120-1447", "#2a78d6"),
-    "SmolVLM-256M": ("outputs/smolvlm-256m-fen_20261120-1351", "#eb6834"),
+    "Gemma 4 E2B": ("gemma4-e2b-fen_20261120-1447", "#2a78d6"),
+    "SmolVLM-256M": ("smolvlm-256m-fen_20261120-1351", "#eb6834"),
 }
 fig, axes = plt.subplots(1, 2, figsize=(12, 5), dpi=150, sharey=True)
 for ax, (name, (d, c)) in zip(axes, EVAL_RUNS.items()):
-    h = json.load(open(R / d / "checkpoint-625/trainer_state.json"))["log_history"]
+    h = json.load(open(R / "results/runs" / d / "log_history.json"))
     tr = [(e["step"], e["loss"]) for e in h if "loss" in e]
     ev = [(e["step"], e["eval_loss"]) for e in h if "eval_loss" in e]
     ax.plot(*zip(*tr), color=c, lw=2, alpha=0.45, label="train (batch augmenté, tous les 10 steps)")

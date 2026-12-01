@@ -1,0 +1,62 @@
+{
+ "scores": {
+  "gemma4-e2b-fen_20261109-0759": {
+   "train": {
+    "exact": 0.985,
+    "squares": 0.9996875,
+    "valid": 1.0,
+    "n": 200,
+    "sec_per_image": 4.3674311923980715
+   },
+   "test": {
+    "exact": 0.977,
+    "squares": 0.998421875,
+    "valid": 0.999,
+    "n": 1000,
+    "sec_per_image": 4.481769397258758
+   }
+  },
+  "smolvlm-256m-fen_20261109-0943": {
+   "train": {
+    "exact": 1.0,
+    "squares": 1.0,
+    "valid": 1.0,
+    "n": 200,
+    "sec_per_image": 2.1242003691196443
+   },
+   "test": {
+    "exact": 0.998,
+    "squares": 0.998,
+    "valid": 0.998,
+    "n": 1000,
+    "sec_per_image": 2.3251305367946626
+   }
+  }
+ },
+ "training": {
+  "smolvlm-256m-fen_20261120-1351": {
+   "train_runtime_s": 2160.0,
+   "peak_mem_GB": 2.6
+  },
+  "smolvlm-256m-fen-hf_20261120-2235": {
+   "train_runtime_s": 3677.0,
+   "peak_mem_GB": 4.42
+  },
+  "smolvlm-256m-fen-hf-full_20261120-2146": {
+   "train_runtime_s": 2336.0,
+   "peak_mem_GB": 6.34
+  },
+  "gemma4-e2b-qat-fen_20261120-1742": {
+   "train_runtime_s": 7778.0,
+   "peak_mem_GB": 8.24
+  },
+  "gemma4-e2b-qat-fen-hf_20261121-0053": {
+   "train_runtime_s": 13220.0,
+   "peak_mem_GB": 13.08
+  },
+  "gemma4-e2b-qat-fen-hf6_20261121-0714": {
+   "train_runtime_s": 19180.0,
+   "peak_mem_GB": 14.71
+  }
+ }
+}
