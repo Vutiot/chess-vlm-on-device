@@ -36,7 +36,7 @@ if a.unfreeze_last is not None:  # 2.3B per-layer embedding table + audio do not
     from accelerate import infer_auto_device_map, init_empty_weights
     from transformers import AutoConfig
     with init_empty_weights(): _m = AutoModelForImageTextToText.from_config(AutoConfig.from_pretrained(model_id, revision=rev))
-    dmap = {n: 0 for n, _ in _m.named_children()}; dmap = {}
+    dmap = {}
     for n, c in _m.model.named_children():
         if n == "language_model":
             for n2, _ in c.named_children():
