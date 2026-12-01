@@ -53,7 +53,7 @@ python scripts/prepare_paulprt.py --data-dir ~/data/paulprt         # optional, 
 python scripts/train.py configs/qwen35_0p8b.yaml --data-dir ~/data/image2fen --baseline-only
 python scripts/train.py configs/qwen35_0p8b.yaml --data-dir ~/data/image2fen --limit 200 --max-steps 20   # smoke
 python scripts/train.py configs/gemma4_e2b.yaml --data-dir ~/data/image2fen
-python scripts/evaluate.py outputs/<run>/lora --split test --data-dir ~/data/image2fen
+python scripts/evaluate.py outputs/<run>/lora --config configs/gemma4_e2b.yaml --split test --data-dir ~/data/image2fen
 python scripts/export_gguf.py outputs/<run>/lora
 ```
 
