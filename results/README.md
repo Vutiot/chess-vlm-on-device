@@ -202,3 +202,6 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
   `results/` et écrivent dans `results/plots/`. `scripts/extract_run_metrics.py` recrée
   `results/run_metrics.json` à partir des logs (hors git). `loss_10k_kaggle.png` n'a pas de script dans
   le dépôt.
+- **GGUF :** `results/checksums.sha256` donne le SHA-256 des 9 fichiers évalués en section 3 (6 modèles
+  de texte et 3 mmproj Q8_0). Depuis la racine du dépôt, avec les fichiers dans `outputs/` :
+  `sha256sum -c results/checksums.sha256`.

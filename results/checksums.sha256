@@ -1,0 +1,9 @@
+802a5c5763198d119cbe226c2efba5391a95d77ee4aa48522ebfc19479168807  outputs/gemma4-e2b-fen_20261120-1447/gguf/gemma4-e2b-fen-q4_0.gguf
+e9033383020bc49b6c3d82b2982c8df8420e7eba53742fca868bf8f66565261e  outputs/gemma4-e2b-fen_20261120-1447/gguf/gemma4-e2b-fen-q8_0.gguf
+c23427eb0a99b1cd774c3f2fb258f642df8164077ac6ec7663fa0e81fce603a0  outputs/gemma4-e2b-fen_20261120-1447/gguf/mmproj-gemma4-e2b-fen-q8_0.gguf
+9e1703c47e6418ec1bf1ae1867c414b11a54f17eca7a7924723c27bf8e4a3abf  outputs/gemma4-e2b-qat-fen_20261120-1742/gguf/gemma4-e2b-qat-fen-q4_0.gguf
+214deb5b69796b86a7a311e39b7003a62673a96f752084997efc3f981edaf6e6  outputs/gemma4-e2b-qat-fen_20261120-1742/gguf/gemma4-e2b-qat-fen-q8_0.gguf
+879fb3e98d3ac3b3e3731d05454abe991d182b6c7ca3115f727a9b61a140e961  outputs/gemma4-e2b-qat-fen_20261120-1742/gguf/mmproj-gemma4-e2b-qat-fen-q8_0.gguf
+978486c45ae07d6fa440ae0c5c872fd3c5b583a07c839c992558b8af7abdbb6f  outputs/smolvlm-256m-fen_20261109-0943/gguf/mmproj-smolvlm-fen-q8_0.gguf
+c286e441576d91feb902021e42ee9f064d787c2f2147536f010ee9222c9d5d59  outputs/smolvlm-256m-fen_20261109-0943/gguf/smolvlm-fen-q4_k_m.gguf
+da0b86ff31c1cc3dac8f396300181e82337cb77f5327dc4baa179c94046ba8f9  outputs/smolvlm-256m-fen_20261109-0943/gguf/smolvlm-fen-q8_0.gguf
