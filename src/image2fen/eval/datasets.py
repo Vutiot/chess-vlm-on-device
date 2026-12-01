@@ -29,6 +29,8 @@ def load_dataset(config: Path, n: int | None = None) -> tuple[dict, list[dict]]:
     else:
         with open(manifest) as f:
             rows = [json.loads(line) for line in f]
+    if not rows:
+        raise ValueError(f"{manifest} is empty")
     if n and len(rows) < n:
         raise ValueError(f"{manifest} has {len(rows)} rows, {n} needed")
     return cfg, rows[:n] if n else rows

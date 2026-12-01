@@ -274,3 +274,31 @@ les premières images du jeu déclaré dans `configs/datasets/`.
 - **Outil :** `python -m image2fen.eval --backend predictions|hf|gguf --dataset configs/datasets/<jeu>.yaml …`
   écrit `report.json` et `report.md`. Seul le backend `predictions` a tourné sur de vraies données. Les
   backends `hf` et `gguf` n'ont **pas encore été exécutés** avec un modèle.
+
+## 9. Combien d'images pour distinguer 90 % de 95 % ?
+
+Calculs : `python scripts/sample_size.py` (IC de Wilson à 95 %, images supposées indépendantes ; tailles
+testées par multiples de 20, pour que 90 % et 95 % tombent juste).
+
+| Question | n minimal |
+|---|---|
+| Un modèle à **95 % observés** : borne basse au-dessus de 90 % | **140** |
+| Un modèle à **90 % observés** : borne haute sous 95 % | **80** |
+| Deux modèles à 90 % et 95 % observés : IC **sans chevauchement** | **440 par modèle** |
+| Deux modèles de vrais taux 90 % et 95 %, images différentes : détecter l'écart **8 fois sur 10** (test bilatéral à 5 %, approximation normale) | **435 par modèle** |
+
+- **Avec 30 à 50 photos, on ne peut pas faire la différence.** À n = 50, 45/50 donne [78,6 ; 95,7] et
+  48/50 donne [86,5 ; 98,9]. À n = 30, 27/30 donne [74,4 ; 96,5] et 29/30 donne [83,3 ; 99,4]. Ces
+  photos peuvent seulement montrer un gros échec.
+- À n = 15 (les plateaux Lichess/Chess.com), 14/15 est le score le plus proche à la fois de 90 % et de
+  95 %.
+- Les deux premières lignes partent d'un score **déjà observé**. Elles ne garantissent pas la conclusion :
+  le score observé change d'un échantillon à l'autre.
+- Deux IC qui ne se chevauchent pas sont une règle plus stricte que nécessaire. Si les deux modèles lisent
+  les **mêmes** images, un test apparié (McNemar) demande souvent moins d'images. Le nombre dépend de
+  celles où un seul des deux se trompe : il n'est pas calculé ici.
+- Les photos d'un même échiquier ne sont pas indépendantes : il en faut davantage.
+- `scripts/render_ood.py` peut produire des centaines d'images de synthèse (thèmes, rotation, perspective,
+  lumière, flou). **Ce ne sont pas des photos** : un bon score dessus ne prouve rien sur de vraies photos.
+  Le jeu n'a pas encore été généré et aucun modèle n'a été évalué dessus. Protocole pour de vraies
+  photos : [docs/annotation_guide.md](../docs/annotation_guide.md).

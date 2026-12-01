@@ -1,0 +1,3 @@
+name: Synthetic OOD boards (not photos)
+manifest: ~/data/image2fen/ood_rendered/manifest.jsonl  # scripts/render_ood.py, not generated yet
+n: 200

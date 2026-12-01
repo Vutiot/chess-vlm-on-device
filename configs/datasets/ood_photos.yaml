@@ -1,0 +1,4 @@
+# Real photos: empty for now, see docs/annotation_guide.md. No n: every row of the CSV is used.
+name: Real photos
+manifest: data/ood_photos.csv
+image_dir: ~/data/image2fen/ood_photos  # cropped photos, outside git

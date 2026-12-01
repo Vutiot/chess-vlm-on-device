@@ -108,6 +108,13 @@ def test_cli_checks_arguments_and_dataset_size(tmp_path, dataset):
         load_dataset(dataset, 3)
 
 
+def test_an_empty_dataset_is_refused():
+    # Ready for the photos (docs/annotation_guide.md), but empty for now.
+    if len((ROOT / "data/ood_photos.csv").read_text().splitlines()) == 1:
+        with pytest.raises(ValueError, match="is empty"):
+            load_dataset(ROOT / "configs/datasets/ood_photos.yaml")
+
+
 def test_repository_configs_are_consistent():
     names = {p.stem for p in (ROOT / "configs/datasets").glob("*.yaml")}
     published = yaml.safe_load((ROOT / "configs/published.yaml").read_text())

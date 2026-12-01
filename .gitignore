@@ -1,5 +1,6 @@
 /data/*
 !/data/ood15.csv
+!/data/ood_photos.csv
 outputs/
 __pycache__/
 *.egg-info/
