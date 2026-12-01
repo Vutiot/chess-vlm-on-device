@@ -15,6 +15,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Pillow and PyYAML are needed by image2fen, Jinja2 by the template test. No PyTorch or CUDA.
-      - run: pip install pytest==9.2.0 pillow==13.0.0 PyYAML==6.0.3 Jinja2==3.1.6
+      # Light install: the package, its tests and the demo. No PyTorch or CUDA.
+      - run: pip install ".[demo,dev]"
       - run: pytest -q

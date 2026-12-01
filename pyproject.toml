@@ -30,10 +30,14 @@ train = [
     "unsloth==2026.11.3",
 ]
 plot = ["matplotlib==3.11.2"]
-dev = ["Jinja2==3.1.6", "pytest==9.2.0"]
+demo = ["fastapi==0.165.0", "uvicorn==0.55.0"]
+dev = ["httpx==0.28.1", "Jinja2==3.1.6", "pytest==9.2.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+image2fen = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -109,6 +109,11 @@ def augment(img: Image.Image, rng: random.Random) -> Image.Image:
     return img
 
 
+def resize_board(img: Image.Image, image_size: int | None) -> Image.Image:
+    """First resize of every path (training, HF and GGUF evaluation, demo): square, bicubic."""
+    return img.resize((image_size, image_size), Image.BICUBIC) if image_size else img
+
+
 def to_messages(img: Image.Image, fen: str | None = None) -> list[dict]:
     """Image first, then the text (recommended order for Gemma/Qwen; the old notebook put the
     text first at training time but the image first at inference)."""
@@ -144,9 +149,7 @@ class FenSFTDataset:
         img = Image.open(self.rows[i]["image"]).convert("RGB")
         if train and self.augment_p and self.rng.random() < self.augment_p:
             img = augment(img, self.rng)
-        if self.image_size:
-            img = img.resize((self.image_size, self.image_size), Image.BICUBIC)
-        return img
+        return resize_board(img, self.image_size)
 
     def __getitem__(self, i: int) -> dict:
         return {"messages": to_messages(self.load_image(i), self.rows[i]["fen"])}

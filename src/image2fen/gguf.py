@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from PIL import Image
+
 from .data import MAX_NEW_TOKENS, PROMPT, FenSFTDataset
 from .fen import board_to_grid
 
@@ -51,14 +53,20 @@ def build_command(cli, model, mmproj, image, threads: int | str = 2, template: P
     return cmd
 
 
-def predict_gguf(ds: FenSFTDataset, i: int, **cmd_args) -> dict:
-    """Resize image i exactly like the HF path, save it losslessly and run llama-mtmd-cli on it."""
+def run_image(img: Image.Image, timeout: float | None = None, **cmd_args) -> dict:
+    """Run llama-mtmd-cli on an image that is already resized (data.resize_board), saved losslessly."""
     with tempfile.TemporaryDirectory() as tmp:
         image = Path(tmp) / "board.png"
-        ds.load_image(i, train=False).save(image)
-        p = subprocess.run(build_command(image=image, **cmd_args), capture_output=True, text=True)
+        img.save(image)
+        p = subprocess.run(build_command(image=image, **cmd_args), capture_output=True, text=True,
+                           timeout=timeout)
     if p.returncode != 0:
         raise RuntimeError(f"llama-mtmd-cli failed ({p.returncode}): {p.stderr[-2000:]}")
     pred, truncated = parse_output(p.stdout)
-    return {"image": ds.rows[i]["image"], "target": ds.rows[i]["fen"], "pred": pred,
-            "raw": p.stdout, "truncated": truncated}
+    return {"pred": pred, "raw": p.stdout, "truncated": truncated}
+
+
+def predict_gguf(ds: FenSFTDataset, i: int, **cmd_args) -> dict:
+    """Resize image i exactly like the HF path and run llama-mtmd-cli on it."""
+    r = run_image(ds.load_image(i, train=False), **cmd_args)
+    return {"image": ds.rows[i]["image"], "target": ds.rows[i]["fen"], **r}

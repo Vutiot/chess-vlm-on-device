@@ -40,7 +40,7 @@ uv venv -p 3.12 ~/venvs/image2fen && source ~/venvs/image2fen/bin/activate
 uv pip install -r requirements-lock.txt && uv pip install --no-deps -e .
 ```
 
-`pyproject.toml` pins the direct dependencies (extras `data`, `train`, `plot`, `dev`),
+`pyproject.toml` pins the direct dependencies (extras `data`, `train`, `plot`, `demo`, `dev`),
 `requirements-lock.txt` the whole environment (Linux x86_64, CUDA). Base models are loaded at the
 Hub revisions listed in `src/image2fen/revisions.py`.
 
@@ -102,6 +102,30 @@ files were evaluated on the VM's CPU (Kaggle val, n = 50).
 - Gemma-native route, not tried: LiteRT-LM (`.litertlm`), used by Google AI Edge Gallery. To check:
   conversion of a fine-tuned checkpoint.
 
+## Demo
+
+Local web page: upload a board image, get the FEN, the board and a Lichess analysis link, or "Je ne sais
+pas" when the answer is truncated or impossible (`validate.py`). A possible board can still be wrong.
+
+```bash
+pip install ".[demo]"
+python -m image2fen.serve --backend fake     # fixed answer, no model: http://127.0.0.1:8000
+G=outputs/smolvlm-256m-fen_20261109-0943/gguf
+python -m image2fen.serve --backend gguf --model $G/smolvlm-fen-q4_k_m.gguf \
+    --mmproj $G/mmproj-smolvlm-fen-q8_0-1024.gguf \
+    --config configs/smolvlm_256m.yaml --template configs/smolvlm.jinja
+curl --data-binary @board.png http://127.0.0.1:8000/fen
+```
+
+- The **gguf backend has not been run with a real model yet**. The `-1024` mmproj must be created first, see
+  [docs/hf_vs_gguf_preprocessing.md](docs/hf_vs_gguf_preprocessing.md). `llama-mtmd-cli` reloads the model
+  for each image: expect tens of seconds per image on the VM's CPU.
+- The image must be cropped to the board, with white at the bottom: the demo does not detect the board.
+  It is resized like in the evaluation (which makes it square).
+- The image does not say whose turn it is: the Lichess link assumes white to move, no castling.
+- It has no authentication and listens on 127.0.0.1 only. The image stays on this machine; opening the
+  Lichess link sends the position to Lichess.
+
 ## Limits
 
 - **Out of distribution:** each model works on the board style it was trained on and fails on others.
@@ -132,7 +156,7 @@ board images, or the base models and weights derived from them, which keep their
 
 ## Tests
 
-`pytest -q` (needs `pytest`, `pillow`, `PyYAML` and `Jinja2`: no GPU, PyTorch or dataset).
+`pytest -q` (`pip install ".[demo,dev]"` is enough: no GPU, PyTorch or dataset).
 
 ## Next steps
 
