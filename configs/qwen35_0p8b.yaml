@@ -1,4 +1,4 @@
-# Smallest candidate: Qwen3.5-0.8B (natively multimodal). ~0.5 GB in Q4 on the phone.
+# Smallest candidate: Qwen3.5-0.8B (natively multimodal). ~0.6 GB in Q4 with vision (estimate, not exported).
 model: unsloth/Qwen3.5-0.8B
 run_name: qwen35-0p8b-fen
 load_in_4bit: false         # small enough for 16-bit LoRA on 8 GB, better quality than QLoRA

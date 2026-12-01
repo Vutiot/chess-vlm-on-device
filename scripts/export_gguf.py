@@ -1,8 +1,9 @@
 """Merge the LoRA and export GGUF (text model + mmproj vision projector) for llama.cpp on Android.
 
-Q4_K_M is the usual sweet spot for phones; Q8_0 is kept as a quality reference.
-The vision tower goes to a separate mmproj file kept in f16 (it is small, and quantizing it is
-what hurt Qwen2.5-VL before).
+Target: llama.cpp on a smartphone (not tested on a phone so far). Q4_K_M is the smaller option; Q8_0 is
+kept as a reference. The vision part goes to a separate mmproj file. The results in results/README.md
+use a Q8_0 mmproj; f16 was not evaluated. The original-Gemma GGUF files in those results come from
+scripts/oneoff/gguf_gemma_compare.sh (llama.cpp's convert_hf_to_gguf.py), not from this script.
 """
 import argparse
 from pathlib import Path

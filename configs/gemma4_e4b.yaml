@@ -1,4 +1,4 @@
-# Bigger sibling: Gemma 4 E4B (4.5B effective, ~8B with embeddings), ~5 GB in Q4 on the phone.
+# Bigger sibling: Gemma 4 E4B (4.5B effective, ~8B with embeddings), ~5 GB in Q4 (estimate, not exported).
 # Use it if E2B plateaus; needs >= 16 GB VRAM in 16-bit LoRA, ~10 GB in QLoRA.
 # Built for phones; official on-device runtime is LiteRT-LM, also runs in llama.cpp.
 model: unsloth/gemma-4-E4B-it

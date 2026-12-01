@@ -1,6 +1,6 @@
 # Tiniest candidate: SmolVLM-256M-Instruct (HF, Apache 2.0). 93M SigLIP encoder + 135M SmolLM2.
 # No mainstream VLM exists at ~100M total; this is the smallest one with llama.cpp GGUF support
-# (~200 MB in Q8 on the phone). Full 16-bit LoRA, even full fine-tune would fit on the Quadro.
+# (279 MB in Q8_0 with the Q8_0 mmproj, 229 MB in Q4_K_M; not run on a phone). Full 16-bit LoRA, even full fine-tune would fit on the Quadro.
 model: HuggingFaceTB/SmolVLM-256M-Instruct
 run_name: smolvlm-256m-fen-paulprt
 load_in_4bit: false

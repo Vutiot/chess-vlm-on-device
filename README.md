@@ -1,7 +1,14 @@
 # Image2FEN
 
 Chess board image → FEN piece placement, with a small VLM fine-tuned (LoRA/QLoRA, Unsloth) then
-quantized to run on-device on a Pixel 8 Pro.
+quantized to GGUF.
+
+**Target:** local inference on a smartphone (Pixel 8 Pro) with llama.cpp. **Not measured on a phone
+so far:** the GGUF files were only evaluated on the VM's CPU.
+
+Results, with the run, split and sample size behind each number: [results/README.md](results/README.md).
+In short, SmolVLM-256M reads 99.8 % of the Kaggle test boards exactly (n = 1,000, before GGUF
+conversion), but fails on board styles it was not trained on (see [Limits](#limits)).
 
 Rewrite of the old `qwen_finetuning (4).ipynb` (Qwen2.5-VL-7B, Kaggle `koryakinp/chess-positions`).
 
@@ -12,17 +19,17 @@ synthetic 400×400 2D boards (28 board/piece styles), label = file name (piece p
 instead of `/`). 80k train / 20k test. We carve 2k of train for validation and keep test untouched.
 
 Limits: only clean digital diagrams, always white at the bottom, 5–15 pieces, no side-to-move /
-castling. Real phone use (screenshots from Lichess/Chess.com, books, photos of a real board) will
+castling. Real use (screenshots from Lichess/Chess.com, books, photos of a real board) will
 need extra data, see "Next steps".
 
 ## Models
 
-| config | model | why | on-phone size (Q4) |
+| config | model | why | Q4 size, text + vision |
 |---|---|---|---|
-| `configs/gemma4_e2b.yaml` | Gemma 4 E2B (Apr 2026) | Google's on-device model, LiteRT-LM / AICore / llama.cpp support, vision built in | ~3 GB |
-| `configs/gemma4_e4b.yaml` | Gemma 4 E4B | bigger sibling if E2B plateaus | ~5 GB |
-| `configs/qwen35_0p8b.yaml` | Qwen3.5-0.8B | smallest natively multimodal recent model | ~0.6 GB |
-| `configs/smolvlm_256m.yaml` | SmolVLM-256M-Instruct | smallest usable VLM (no ~100M VLM exists), llama.cpp support | ~0.2 GB |
+| `configs/gemma4_e2b.yaml` | Gemma 4 E2B (Apr 2026) | Google's on-device model, LiteRT-LM / AICore / llama.cpp support, vision built in | 3.9–4.4 GB (GGUF files, depending on the Q4 type and mmproj) |
+| `configs/gemma4_e4b.yaml` | Gemma 4 E4B | bigger sibling if E2B plateaus | ~5 GB (estimate, not exported) |
+| `configs/qwen35_0p8b.yaml` | Qwen3.5-0.8B | smallest natively multimodal recent model | ~0.6 GB (estimate, not exported) |
+| `configs/smolvlm_256m.yaml` | SmolVLM-256M-Instruct | smallest usable VLM (no ~100M VLM exists), llama.cpp support | 0.23 GB (GGUF files: Q4_K_M + Q8_0 mmproj) |
 
 ## Usage (WSL, RTX 4070 Laptop 8 GB)
 
@@ -50,22 +57,59 @@ Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `
 8. Inference with `temperature=1.5, min_p=0.1` → random corruption of the FEN. Now greedy.
 9. Inference cell reloaded with `AutoModel`/`AutoTokenizer` (no vision processor, wrong head).
 10. `max_steps=8000` × batch 8 = 64k samples, less than one epoch. Now epochs.
-11. 7B model: impossible on a phone, and overkill for this task.
+11. 7B model: too large for the smartphone target, and overkill for this task.
 
 ## Remarks
 
-- A plain CNN that classifies the 64 squares (≈1 MB, ~99.9 % on this dataset) beats any VLM on
-  speed/size for clean diagrams. A VLM makes sense if we want robustness to arbitrary inputs
-  (cropped screenshots, photos, books) and a single model, which is the bet here.
+- For clean diagrams, a small CNN that classifies each of the 64 squares is the obvious lighter
+  alternative. It was not trained or measured here. The bet on a VLM is robustness to arbitrary
+  inputs (cropped screenshots, photos, books) with a single model. The current models do not show
+  that robustness yet, see "Limits".
 - Augmentation keeps the geometry (no flip/rotation: they change the FEN): rescale, borders,
   colour, blur, JPEG.
 
-## On-device (Pixel 8 Pro, Tensor G3, 12 GB RAM)
+## Smartphone target (Pixel 8 Pro, Tensor G3, 12 GB RAM): not tested yet
 
-- Easiest route: merged model → GGUF Q4_K_M + mmproj f16 → llama.cpp (`llama-mtmd-cli` /
-  Android app via JNI). Works for both Gemma 4 and Qwen3.5.
-- Gemma-native route: LiteRT-LM (`.litertlm`), GPU accelerated, used by Google AI Edge Gallery.
-  To check: conversion of a fine-tuned checkpoint.
+Target: local inference with llama.cpp. Nothing has been run or measured on a phone so far; the GGUF
+files were evaluated on the VM's CPU (Kaggle val, n = 50).
+
+- llama.cpp route: merged model → GGUF + **Q8_0 mmproj**, the only mmproj evaluated. f16 mmproj files
+  were exported but not evaluated. SmolVLM Q4_K_M scored 98 % exact. Gemma 4 E2B in Q4_0 did not hold
+  up: 62 % for the original model, 0 % for QAT. Qwen3.5-0.8B was not exported.
+- Gemma-native route, not tried: LiteRT-LM (`.litertlm`), used by Google AI Edge Gallery. To check:
+  conversion of a fine-tuned checkpoint.
+
+## Limits
+
+- **Out of distribution:** each model works on the board style it was trained on and fails on others.
+  Trained on Kaggle, SmolVLM gets 0 % and Gemma 6 % exact on paulprt boards (n = 100). Trained on
+  paulprt, both get 0 % on Kaggle (n = 500).
+- **No photos:** the only other test is 15 board images rendered by Lichess and Chess.com. They are
+  neither photos nor user screenshots. The Kaggle models get 5/15 (SmolVLM) and 4/15 (Gemma) exact,
+  the paulprt models 1/15 and 2/15.
+- **Small GGUF sample:** n = 50, so one image is worth 2 points, and the evaluation ran on the VM's
+  CPU, not on a phone.
+- The 99.8 % is for the model before GGUF conversion, on Kaggle only.
+
+## Data and licenses
+
+This repository does not redistribute any board images from the datasets; the only images it contains
+are result plots.
+
+| source | use | license |
+|---|---|---|
+| `koryakinp/chess-positions` (Kaggle) | training, val, test | to be checked |
+| `paulprt/chess-board-to-fen` (Hugging Face) | training, val, test | listed as CC BY-NC, to be confirmed on the dataset page |
+| Lichess and Chess.com board renders | 15 test images | to be checked |
+
+Check these licenses before publishing any image or model weights trained on this data.
+
+The [MIT license](LICENSE) covers **this repository's code only**. It does not cover the datasets, the
+board images, or the base models and weights derived from them, which keep their own terms.
+
+## Tests
+
+`pytest -q` (needs only `pytest`: no GPU, PyTorch or dataset).
 
 ## Next steps
 
