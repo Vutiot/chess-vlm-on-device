@@ -1,0 +1,16 @@
+image,source,board,pieces,fen,sha256
+00_lichess_brown_cburnett.gif,lichess,brown,cburnett,r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R,5dd5a0fc2bf695c304c7d8cdd6ea2803d2807f199043e650076b0a384bc69241
+01_lichess_blue_merida.gif,lichess,blue,merida,r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2QKB1R,d9a7ac8933cf3a3856bf103820b73a67e61979c70619ace0427ac468414871f0
+02_lichess_green_alpha.gif,lichess,green,alpha,2r2rk1/pp1bqppp/2n1pn2/3p4/3P4/2PB1N2/P1Q2PPP/R1B2RK1,eb1d3f83144f8c68fa38f1bbbef1c3dbb0009ef4747241fbfb7dff75d309ca03
+03_lichess_ic_california.gif,lichess,ic,california,r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1,5484b9998a38f268173a09e5d70bddc0d0fe2a34071833e8fd6050dcfe9e066f
+04_lichess_purple_staunty.gif,lichess,purple,staunty,rnbqkb1r/pp3ppp/4pn2/2pp4/3P4/2P1PN2/PP3PPP/RNBQKB1R,912b4fca78259d944fb61c494a21fc21cc54657362fdfe4957951b1a4d32ab27
+05_lichess_wood_maestro.gif,lichess,wood,maestro,6k1/5ppp/8/8/8/8/5PPP/3R2K1,c4991fd45c7cb777f30cb3b4cdf67e4244682d5a13ee09a95901b44b15b9e16c
+06_lichess_maple_kosal.gif,lichess,maple,kosal,8/8/4k3/8/2K5/8/3P4/8,1e9beac6d191b91aa6e3f8096e9ffd779b8c7d3091396c92bb63578d7a3a2e56
+07_lichess_olive_pirouetti.gif,lichess,olive,pirouetti,8/5pk1/6p1/7p/7P/6P1/5PK1/8,039c53a2449907133176a1b302f0e4fd7920a2cb50252f18d253d6142709d48b
+08_chesscom_green_neo.png,chesscom,green,neo,r5k1/5ppp/8/8/8/8/1R3PPP/6K1,004d606130213b651c4899ac3f9d983c532d6fa66cfd28eec33b8e26cc6d3e16
+09_chesscom_brown_classic.png,chesscom,brown,classic,4k3/8/8/3q4/8/8/3Q4/4K3,b4acf9d5fd84198cbb6e19e7273c02606858088db0dd1f87b342971eef287ea9
+10_chesscom_walnut_wood.png,chesscom,walnut,wood,8/8/1p3k2/p1p5/P1P2K2/1P6/8/8,dcf816d3bd9ff2d8206bf38795ef01d60747265794ad94c105db9d3b4a873d35
+11_chesscom_icy_sea_alpha.png,chesscom,icy_sea,alpha,3r2k1/p4ppp/1p6/8/8/1P3N2/P4PPP/2R3K1,bdcfc6a2dd6e4e6ff4195d6ef348d88460d01f1c38a114ef93df9e76fc4343ff
+12_chesscom_tournament_neo_wood.png,chesscom,tournament,neo_wood,2kr4/ppp2p2/2n4p/4p3/4P1b1/2N1B3/PPP2PP1/2KR4,88f51372bb3a49498865891e15c490cda3201ec2a12691b7f5f8b5b2df9adef2
+13_chesscom_blue_glass.png,chesscom,blue,glass,8/2b5/4k3/8/3N4/4K3/6B1/8,4acdf44512ba487689bbb359932f4c0ef34cd3e14377faff84094de5235f6c63
+14_chesscom_marble_book.png,chesscom,marble,book,r1b2rk1/ppq1bppp/2n1pn2/3p4/3P4/2NBPN2/PPQ2PPP/R1B2RK1,40da590e0412cefaae4c8eddf787b919546677a9972c4996b0c6a4f6dc8d38a7

@@ -49,6 +49,7 @@ Hub revisions listed in `src/image2fen/revisions.py`.
 ```bash
 source ~/venvs/image2fen/bin/activate
 python scripts/prepare_data.py --data-dir ~/data/image2fen          # download + manifests
+python scripts/prepare_paulprt.py --data-dir ~/data/paulprt         # optional, from downloaded parquet files
 python scripts/train.py configs/qwen35_0p8b.yaml --data-dir ~/data/image2fen --baseline-only
 python scripts/train.py configs/qwen35_0p8b.yaml --data-dir ~/data/image2fen --limit 200 --max-steps 20   # smoke
 python scripts/train.py configs/gemma4_e2b.yaml --data-dir ~/data/image2fen

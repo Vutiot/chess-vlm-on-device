@@ -190,3 +190,10 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
     `merge_lora_manual.py` utilisent bien la révision épinglée.
 - **llama.cpp :** commit `5f837145d86ecc62333f3b83835c64275fdaa90e`, cloné sur la VM le 20/11/2026 et
   inchangé depuis.
+- **paulprt :** le code de préparation d'origine n'a pas été retrouvé. `scripts/prepare_paulprt.py` a
+  été reconstitué à partir des fichiers parquet et des manifestes utilisés. Il redonne exactement val
+  et test. Pour train, il redonne les mêmes 56 144 lignes **dans un autre ordre**, car le mélange
+  d'origine reste inconnu. Les images sont les octets des parquets (600 images comparées, identiques).
+- **15 plateaux Lichess/Chess.com :** `data/ood15.csv` donne pour chacun le nom, la source, le thème, le
+  FEN et le SHA-256 de l'image. Ni les images ni les URL d'origine ne sont dans le dépôt : le code et
+  les URL qui les ont générées n'ont pas été retrouvés.

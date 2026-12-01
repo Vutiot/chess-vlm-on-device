@@ -43,6 +43,38 @@ def build_manifests(raw_dir: Path, out_dir: Path, val_size: int = 2000, seed: in
     return {k: len(v) for k, v in splits.items()}
 
 
+def build_paulprt_manifests(src: Path, out_dir: Path, write_images: bool = True, seed: int = 0) -> dict:
+    """paulprt/chess-board-to-fen parquet files -> PNG files + train/val/test jsonl manifests.
+    See scripts/prepare_paulprt.py for what is known of the original preparation."""
+    import pyarrow.parquet as pq
+
+    def rows(parquet: Path, folder: str, prefix: str = "", limit: int | None = None) -> list[dict]:
+        img_dir, out = (out_dir / folder).resolve(), []
+        img_dir.mkdir(parents=True, exist_ok=True)
+        cols = ["fen", "phase"] + (["image"] if write_images else [])
+        for batch in pq.ParquetFile(parquet).iter_batches(batch_size=256, columns=cols, use_threads=False):
+            for r in batch.to_pylist():
+                if limit is not None and len(out) >= limit:
+                    return out
+                path = img_dir / f"{prefix}{len(out):05d}.png"
+                if write_images:
+                    path.write_bytes(r["image"]["bytes"])
+                fen = r["fen"].split()[0]  # piece placement only
+                assert board_to_grid(fen) is not None, path
+                out.append({"image": str(path), "fen": fen, "phase": r["phase"]})
+        return out
+
+    held_out = rows(src / "test-00000.parquet", "test_img", limit=3000)
+    train = [r for s in range(4) for r in rows(src / f"train-{s:05d}.parquet", "train_img", f"{s}_")]
+    random.Random(seed).shuffle(train)
+    splits = {"train": train, "val": held_out[2000:], "test": held_out[:2000]}
+    for name, rs in splits.items():
+        with open(out_dir / f"{name}.jsonl", "w") as f:
+            for r in rs:
+                f.write(json.dumps(r) + "\n")
+    return {k: len(v) for k, v in splits.items()}
+
+
 def read_manifest(path: Path, limit: int | None = None) -> list[dict]:
     rows = [json.loads(l) for l in open(path)]
     return rows[:limit] if limit else rows

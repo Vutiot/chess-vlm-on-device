@@ -1,4 +1,5 @@
-data/
+/data/*
+!/data/ood15.csv
 outputs/
 __pycache__/
 *.egg-info/
