@@ -1,0 +1,64 @@
+"""Run a GGUF model + mmproj through llama-mtmd-cli with the same inputs as the HF evaluation.
+
+See docs/hf_vs_gguf_preprocessing.md for the differences between the two paths.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+from .data import MAX_NEW_TOKENS, PROMPT, FenSFTDataset
+from .fen import board_to_grid
+
+DEFAULT_CLI = Path.home() / "llama.cpp/build/bin/llama-mtmd-cli"
+
+# A whole run of ranks, however many, not glued to a word or a path. "User" or "b/k.gguf" do not match.
+_RANKS_RE = re.compile(r"(?<![\w./-])[pnbrqkPNBRQK1-8]+(?:/[pnbrqkPNBRQK1-8]*)+(?![\w.-])")
+
+
+def parse_output(stdout: str) -> tuple[str, bool]:
+    """Find the board in the whole output: (text, truncated).
+
+    Returns the candidate with the most ranks, the last one on a tie. Never repairs it: a board cut
+    short stays invalid. truncated: it is a correct start of a board (fewer than 8 ranks, or a short
+    last rank). If nothing looks like a board, returns the last non-empty line, not truncated.
+    """
+    found = [m.group(0) for m in _RANKS_RE.finditer(stdout)]
+    if not found:
+        lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+        return (lines[-1] if lines else ""), False
+    best = max(enumerate(found), key=lambda x: (x[1].count("/"), x[0]))[1]
+    return best, is_truncated(best)
+
+
+def is_truncated(board: str) -> bool:
+    if board_to_grid(board) is not None:
+        return False
+    ranks = board.split("/")
+    widths = [sum(int(c) if c.isdigit() else 1 for c in r) for r in ranks]
+    return len(ranks) <= 8 and all(w == 8 for w in widths[:-1]) and widths[-1] <= 8
+
+
+def build_command(cli, model, mmproj, image, threads: int | str = 2, template: Path | None = None,
+                  extra: list[str] | None = None) -> list[str]:
+    """Greedy decoding, as in infer.predict. llama-mtmd-cli puts the image before the prompt."""
+    cmd = [str(cli), "-m", str(model), "--mmproj", str(mmproj), "--image", str(image), "-p", PROMPT,
+           "--temp", "0", "-n", str(MAX_NEW_TOKENS), "-t", str(threads), *(extra or [])]
+    if template:
+        cmd += ["--jinja", "--chat-template", Path(template).read_text()]
+    return cmd
+
+
+def predict_gguf(ds: FenSFTDataset, i: int, **cmd_args) -> dict:
+    """Resize image i exactly like the HF path, save it losslessly and run llama-mtmd-cli on it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        image = Path(tmp) / "board.png"
+        ds.load_image(i, train=False).save(image)
+        p = subprocess.run(build_command(image=image, **cmd_args), capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"llama-mtmd-cli failed ({p.returncode}): {p.stderr[-2000:]}")
+    pred, truncated = parse_output(p.stdout)
+    return {"image": ds.rows[i]["image"], "target": ds.rows[i]["fen"], "pred": pred,
+            "raw": p.stdout, "truncated": truncated}

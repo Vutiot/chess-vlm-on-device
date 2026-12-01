@@ -19,6 +19,7 @@ from PIL import Image, ImageEnhance, ImageFilter
 from .fen import board_to_grid, label_from_filename
 
 PROMPT = "Give the FEN piece placement of this chess board."
+MAX_NEW_TOKENS = 96  # for both HF and GGUF; the longest saved answer is 64 characters
 
 
 def build_manifests(raw_dir: Path, out_dir: Path, val_size: int = 2000, seed: int = 0) -> dict:

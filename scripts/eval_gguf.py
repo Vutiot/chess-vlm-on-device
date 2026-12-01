@@ -1,25 +1,54 @@
-"""Evaluate a GGUF model + mmproj with llama-mtmd-cli on N val images (exact / squares / valid)."""
-import argparse, shlex, json, subprocess, sys, time
+"""Evaluate a GGUF model + mmproj with llama-mtmd-cli on N images (exact / squares / valid).
+
+Images, prompt, greedy decoding and token limit are the same as in the HF evaluation. See
+docs/hf_vs_gguf_preprocessing.md, which also covers what must be fixed in the GGUF files themselves.
+"""
+import argparse
+import json
+import shlex
+import sys
+import time
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "src"))
-from image2fen.fen import score  # noqa
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+import yaml  # noqa: E402
+
+from image2fen.data import FenSFTDataset, read_manifest  # noqa: E402
+from image2fen.fen import score  # noqa: E402
+from image2fen.gguf import DEFAULT_CLI, predict_gguf  # noqa: E402
+
 ap = argparse.ArgumentParser()
-ap.add_argument("model"); ap.add_argument("mmproj"); ap.add_argument("--n", type=int, default=50)
-ap.add_argument("--split", default="val"); ap.add_argument("--threads", default="2"); ap.add_argument("--out")
-ap.add_argument("--extra", default="", help="extra llama-mtmd-cli args, e.g. Gemma 4: --jinja --image-min-tokens 256 --image-max-tokens 256")
-ap.add_argument("--template", help="jinja chat template file (Gemma 4: configs/gemma4_nothink.jinja, implies --jinja)")
-ap.add_argument("--cli", default=str(Path.home() / "llama.cpp/build/bin/llama-mtmd-cli"))
+ap.add_argument("model")
+ap.add_argument("mmproj")
+ap.add_argument("--config", type=Path, required=True, help="training yaml: gives image_size")
+ap.add_argument("--n", type=int, default=50)
+ap.add_argument("--split", default="val")
+ap.add_argument("--data-dir", type=Path, default=Path.home() / "data/image2fen")
+ap.add_argument("--threads", default="2")
+ap.add_argument("--out", type=Path, help="write one JSON line per image")
+ap.add_argument("--template", type=Path, help="jinja chat template (configs/smolvlm.jinja, configs/gemma4_nothink.jinja)")
+ap.add_argument("--extra", default="", help="extra llama-mtmd-cli args, e.g. Gemma 4: --image-min-tokens 256 --image-max-tokens 256")
+ap.add_argument("--cli", type=Path, default=DEFAULT_CLI)
 a = ap.parse_args()
-rows = [json.loads(l) for l in open(Path.home() / f"data/image2fen/{a.split}.jsonl")][: a.n]
-tot = {"exact": 0.0, "squares": 0.0, "valid": 0.0}; t0 = time.time(); out = open(a.out, "w") if a.out else None
-for i, r in enumerate(rows):
-    p = subprocess.run([a.cli, "-m", a.model, "--mmproj", a.mmproj, "--image", r["image"], "-p",
-                        "Give the FEN piece placement of this chess board.", "--temp", "0", "-n", "100",
-                        "-t", a.threads] + shlex.split(a.extra) + (["--jinja", "--chat-template", open(a.template).read()] if a.template else []), capture_output=True, text=True).stdout.strip().split("\n")[-1].strip()
-    s = score(p, r["fen"])
-    for k in tot: tot[k] += s[k]
-    if out: out.write(json.dumps({"pred": p, "fen": r["fen"], **s}) + "\n"); out.flush()
-    print(i + 1, {k: round(v / (i + 1), 4) for k, v in tot.items()}, flush=True)
-res = {k: v / len(rows) for k, v in tot.items()} | {"n": len(rows), "sec_per_image": (time.time() - t0) / len(rows),
-       "model": a.model, "mmproj": a.mmproj}
+
+image_size = yaml.safe_load(a.config.read_text())["image_size"]
+ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl", a.n), image_size=image_size)
+tot = {"exact": 0.0, "squares": 0.0, "valid": 0.0}
+truncated, t0 = 0, time.time()
+out = open(a.out, "w") if a.out else None
+for i in range(len(ds)):
+    r = predict_gguf(ds, i, cli=a.cli, model=a.model, mmproj=a.mmproj, threads=a.threads,
+                     template=a.template, extra=shlex.split(a.extra))
+    s = score(r["pred"], r["target"])
+    truncated += r["truncated"]
+    for k in tot:
+        tot[k] += s[k]
+    if out:
+        out.write(json.dumps({**r, **s}) + "\n")
+        out.flush()
+    print(i + 1, {k: round(v / (i + 1), 4) for k, v in tot.items()}, "TRUNCATED" if r["truncated"] else "", flush=True)
+res = {k: v / len(ds) for k, v in tot.items()}
+res |= {"n": len(ds), "truncated": truncated, "sec_per_image": (time.time() - t0) / len(ds),
+        "model": a.model, "mmproj": a.mmproj}
 print("RESULT", json.dumps(res))

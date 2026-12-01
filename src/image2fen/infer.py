@@ -7,12 +7,12 @@ import time
 import torch
 from tqdm import tqdm
 
-from .data import FenSFTDataset, to_messages
+from .data import MAX_NEW_TOKENS, FenSFTDataset, to_messages
 from .fen import extract_board, score
 
 
 @torch.inference_mode()
-def predict(model, processor, image, max_new_tokens: int = 96) -> str:
+def predict(model, processor, image, max_new_tokens: int = MAX_NEW_TOKENS) -> str:
     inputs = processor.apply_chat_template(
         to_messages(image), add_generation_prompt=True, tokenize=True,
         return_dict=True, return_tensors="pt",

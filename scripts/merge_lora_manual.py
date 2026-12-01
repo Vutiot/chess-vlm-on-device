@@ -1,6 +1,6 @@
 """Merge a LoRA into its base by hand (W += alpha/r * B @ A), for adapters PEFT can't reload
 (e.g. Unsloth adapters on Gemma 4 vision Gemma4ClippableLinear wrappers -> target is <name>.linear.weight)."""
-import argparse, json, sys, torch
+import argparse, json, shutil, sys, torch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from safetensors import safe_open
@@ -24,3 +24,7 @@ with torch.no_grad():
         W = params[tgt]; W.copy_((W.float() + scale * (B @ A)).to(W.dtype)); n += 1
 print("merged", n, "LoRA pairs from", base)
 m.save_pretrained(a.out, safe_serialization=True); AutoProcessor.from_pretrained(base, revision=pinned(base)).save_pretrained(a.out)
+# The base processor has the default image settings (SmolVLM: longest_edge 2048), and
+# convert_hf_to_gguf.py copies them into the mmproj. Keep the ones used for training.
+if (a.lora_dir / "processor_config.json").exists():
+    shutil.copy(a.lora_dir / "processor_config.json", a.out / "processor_config.json")

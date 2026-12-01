@@ -1,0 +1,2 @@
+<|im_start|>{% for m in messages %}{{ m['role'] | capitalize }}:{{ '' if m['role'] == 'user' else ' ' }}{{ m['content'] }}<end_of_utterance>
+{% endfor %}{% if add_generation_prompt %}Assistant:{% endif %}
