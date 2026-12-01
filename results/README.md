@@ -9,6 +9,14 @@ Métriques (`src/image2fen/fen.py`) :
 - **cases** : part des 64 cases justes, comptée **0 si le FEN est invalide** ;
 - **valide** : le FEN se lit comme 8 rangées de 8 cases.
 
+**Entre crochets : intervalles de confiance (IC) à 95 %, en %.** Wilson pour « exact » ; bootstrap sur
+les images (2 000 tirages, graine 0) pour « cases ». Pas d'IC pour les cases quand toutes les images ont
+le même score : le bootstrap ne dit alors rien. Les IC mesurent seulement l'incertitude due au nombre
+d'images, pas la variation entre plusieurs entraînements (un seul run par ligne). Sur les mêmes images,
+des IC qui se chevauchent ne prouvent pas l'absence de différence : il faudrait un test apparié. Pour
+les refaire depuis les prédictions (hors git) : `python scripts/published_ci.py`. Détails (précision et
+rappel sur les cases occupées, matrices de confusion) dans `results/published_ci.json`.
+
 Les pourcentages ont été recalculés le 01/12/2026 à partir des prédictions image par image. Ces
 prédictions et les logs (`logs/`, `outputs/`) sont hors git. Le dépôt ne contient que
 `results/runs/*/` (historique de loss et métriques de validation, modèles entraînés sur Kaggle),
@@ -28,14 +36,14 @@ Gemma d'origine, pas la version QAT).
 
 | Modèle | Split | n | Exact | Cases | FEN valides |
 |---|---|---|---|---|---|
-| SmolVLM-256M | val, avant fine-tuning | 100 | 0 % | 0 % | 0 % |
-| SmolVLM-256M | train (images vues) | 200 | 100 % | 100 % | 100 % |
-| SmolVLM-256M | val | 500 | 99,4 % | 99,60 % | 99,6 % |
-| SmolVLM-256M | **test** | 1 000 | **99,8 %** | 99,80 % | 99,8 % |
-| Gemma 4 E2B | val, avant fine-tuning | 100 | 0 % | 8,5 % | 19 % |
-| Gemma 4 E2B | train (images vues) | 200 | 98,5 % | 99,97 % | 100 % |
-| Gemma 4 E2B | val | 500 | 97,8 % | 99,96 % | 100 % |
-| Gemma 4 E2B | **test** | 1 000 | **97,7 %** | 99,84 % | 99,9 % |
+| SmolVLM-256M | val, avant fine-tuning | 100 | 0 % [0 ; 3,7] | 0 % | 0 % |
+| SmolVLM-256M | train (images vues) | 200 | 100 % [98,1 ; 100] | 100 % | 100 % |
+| SmolVLM-256M | val | 500 | 99,4 % [98,3 ; 99,8] | 99,60 % [98,99 ; 100] | 99,6 % |
+| SmolVLM-256M | **test** | 1 000 | **99,8 %** [99,3 ; 99,9] | 99,80 % [99,5 ; 100] | 99,8 % |
+| Gemma 4 E2B | val, avant fine-tuning | 100 | 0 % [0 ; 3,7] | 8,5 % [5,19 ; 12,05] | 19 % |
+| Gemma 4 E2B | train (images vues) | 200 | 98,5 % [95,7 ; 99,5] | 99,97 % [99,93 ; 100] | 100 % |
+| Gemma 4 E2B | val | 500 | 97,8 % [96,1 ; 98,8] | 99,96 % [99,92 ; 99,98] | 100 % |
+| Gemma 4 E2B | **test** | 1 000 | **97,7 %** [96,6 ; 98,5] | 99,84 % [99,62 ; 99,96] | 99,9 % |
 
 - Les scores « avant fine-tuning » viennent de deux runs séparés du modèle de base :
   `smolvlm-256m-fen_20261109-1045` et `gemma4-e2b-fen_20261109-0743`.
@@ -65,12 +73,12 @@ les 25 steps. Un run par ligne.
 
 | Modèle | Méthode | Run | Temps | VRAM max | Exact (val) | Cases (val) |
 |---|---|---|---|---|---|---|
-| SmolVLM-256M | Unsloth LoRA 16-bit | `smolvlm-256m-fen_20261120-1351` | 36 min | 2,6 Go * | 99,2 % | 99,79 % |
-| SmolVLM-256M | HF LoRA 16-bit | `smolvlm-256m-fen-hf_20261120-2235` | 61 min | 4,4 Go | 99,2 % | 99,59 % |
-| SmolVLM-256M | HF fine-tuning complet | `smolvlm-256m-fen-hf-full_20261120-2146` | 39 min | 6,3 Go | 100 % † | 100 % |
-| Gemma 4 E2B QAT | Unsloth QLoRA 4-bit | `gemma4-e2b-qat-fen_20261120-1742` | 130 min | 8,2 Go * | 97,6 % | 99,15 % |
-| Gemma 4 E2B QAT | HF QLoRA 4-bit | `gemma4-e2b-qat-fen-hf_20261121-0053` | 220 min | 13,1 Go | 65,2 % ‡ | 98,28 % |
-| Gemma 4 E2B QAT | HF non quantisé, vision + 6 couches | `gemma4-e2b-qat-fen-hf6_20261121-0714` | 320 min § | 14,7 Go | 98,4 % | 99,57 % |
+| SmolVLM-256M | Unsloth LoRA 16-bit | `smolvlm-256m-fen_20261120-1351` | 36 min | 2,6 Go * | 99,2 % [98 ; 99,7] | 99,79 % [99,38 ; 100] |
+| SmolVLM-256M | HF LoRA 16-bit | `smolvlm-256m-fen-hf_20261120-2235` | 61 min | 4,4 Go | 99,2 % [98 ; 99,7] | 99,59 % [98,99 ; 100] |
+| SmolVLM-256M | HF fine-tuning complet | `smolvlm-256m-fen-hf-full_20261120-2146` | 39 min | 6,3 Go | 100 % † [99,2 ; 100] | 100 % |
+| Gemma 4 E2B QAT | Unsloth QLoRA 4-bit | `gemma4-e2b-qat-fen_20261120-1742` | 130 min | 8,2 Go * | 97,6 % [95,9 ; 98,6] | 99,15 % [98,34 ; 99,77] |
+| Gemma 4 E2B QAT | HF QLoRA 4-bit | `gemma4-e2b-qat-fen-hf_20261121-0053` | 220 min | 13,1 Go | 65,2 % ‡ [60,9 ; 69,2] | 98,28 % [97,51 ; 98,9] |
+| Gemma 4 E2B QAT | HF non quantisé, vision + 6 couches | `gemma4-e2b-qat-fen-hf6_20261121-0714` | 320 min § | 14,7 Go | 98,4 % [96,9 ; 99,2] | 99,57 % [98,96 ; 99,98] |
 
 - \* VRAM Unsloth mesurée après coup sur des runs séparés de **30 steps sans évaluation** : pas
   strictement comparable aux runs HF complets.
@@ -106,12 +114,12 @@ Runs : SmolVLM = `smolvlm-256m-fen_20261109-0943` (section 1) ; Gemma d'origine 
 
 | Modèle | Texte | Taille texte | Taille mmproj Q8_0 | Total | Exact | Cases | FEN valides |
 |---|---|---|---|---|---|---|---|
-| SmolVLM-256M | Q4_K_M | 125 Mo | 104 Mo | 229 Mo | 98 % | 98,0 % | 98 % |
-| SmolVLM-256M | Q8_0 | 175 Mo | 104 Mo | 279 Mo | 94 % | 94,0 % | 94 % |
-| Gemma 4 E2B d'origine | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 98 % | 99,97 % | 100 % |
-| Gemma 4 E2B d'origine | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | 62 % | 82,7 % | 84 % |
-| Gemma 4 E2B QAT | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 96 % | 98,0 % | 98 % |
-| Gemma 4 E2B QAT | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | **0 %** | 79,2 % | 98 % |
+| SmolVLM-256M | Q4_K_M | 125 Mo | 104 Mo | 229 Mo | 98 % [89,5 ; 99,6] | 98,0 % [94 ; 100] | 98 % |
+| SmolVLM-256M | Q8_0 | 175 Mo | 104 Mo | 279 Mo | 94 % [83,8 ; 97,9] | 94,0 % [86 ; 100] | 94 % |
+| Gemma 4 E2B d'origine | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 98 % [89,5 ; 99,6] | 99,97 % [99,91 ; 100] | 100 % |
+| Gemma 4 E2B d'origine | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | 62 % [48,2 ; 74,1] | 82,7 % [71,34 ; 92,44] | 84 % |
+| Gemma 4 E2B QAT | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 96 % [86,5 ; 98,9] | 98,0 % [93,94 ; 100] | 98 % |
+| Gemma 4 E2B QAT | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | **0 %** [0 ; 7,1] | 79,2 % [74,88 ; 82,44] | 98 % |
 
 Tailles en unités décimales (1 Go = 10⁹ octets).
 
@@ -136,8 +144,8 @@ GGUF : ces chiffres ne se comparent pas à ceux de la section 3.
 
 | Partie quantisée | 16-bit (référence) | Q8_0 | Q4 |
 |---|---|---|---|
-| Texte | 99,5 % | 99,5 % | **96,5 %** (−3 points) |
-| Vision | 99,5 % | 99,5 % | **100 %** (sans perte) |
+| Texte | 99,5 % [97,2 ; 99,9] | 99,5 % [97,2 ; 99,9] | **96,5 %** (−3 points) [93 ; 98,3] |
+| Vision | 99,5 % [97,2 ; 99,9] | 99,5 % [97,2 ; 99,9] | **100 %** (sans perte) [98,1 ; 100] |
 
 Score : exact. À n = 200, une image vaut 0,5 point : l'écart entre 99,5 % et 100 % est d'une seule image.
 
@@ -154,11 +162,11 @@ Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 image
 
 | Entraîné sur | Évalué sur | n | SmolVLM exact | SmolVLM cases | Gemma exact | Gemma cases |
 |---|---|---|---|---|---|---|
-| Kaggle | paulprt (test) | 100 | 0 % | 3,2 % | 6 % | 46,1 % |
-| Kaggle | plateaux Lichess/Chess.com | 15 | 5/15 | 33 % | 4/15 | 77 % |
-| paulprt | paulprt (test) | 500 | 99,6 % | 99,98 % | 100 % | 100 % |
-| paulprt | Kaggle (test) | 500 | 0 % | 4,0 % | 0 % | 70,6 % |
-| paulprt | plateaux Lichess/Chess.com | 15 | 1/15 | 12 % | 2/15 | 76 % |
+| Kaggle | paulprt (test) | 100 | 0 % [0 ; 3,7] | 3,2 % [0,94 ; 6,08] | 6 % [2,8 ; 12,5] | 46,1 % [39,55 ; 52,44] |
+| Kaggle | plateaux Lichess/Chess.com | 15 | 5/15 [15,2 ; 58,3] | 33 % [13,33 ; 60] | 4/15 [10,9 ; 52] | 77 % [57,4 ; 96,15] |
+| paulprt | paulprt (test) | 500 | 99,6 % [98,6 ; 99,9] | 99,98 % [99,96 ; 100] | 100 % [99,2 ; 100] | 100 % |
+| paulprt | Kaggle (test) | 500 | 0 % [0 ; 0,8] | 4,0 % [2,68 ; 5,59] | 0 % [0 ; 0,8] | 70,6 % [68,92 ; 72,28] |
+| paulprt | plateaux Lichess/Chess.com | 15 | 1/15 [1,2 ; 29,8] | 12 % [0 ; 29,58] | 2/15 [3,7 ; 37,9] | 76 % [58,44 ; 89,79] |
 
 - Les 15 « plateaux réels » ne sont **ni des photos ni des captures d'écran d'utilisateurs** : ce sont
   des images générées par les services d'images de Lichess (8) et de Chess.com (7), avec des thèmes
@@ -248,3 +256,21 @@ réponses acceptées, à comparer au score exact sans abstention.
 - Le validateur peut aussi rejeter la bonne réponse sur une photo d'un plateau impossible : utile
   contre les erreurs de lecture, moins pour des exercices artificiels.
 - **Ne pas faire la moyenne de ces lignes :** les mêmes images reviennent dans plusieurs runs.
+
+## 8. Recalcul des scores publiés
+
+`scripts/published_ci.py` a recalculé les 35 scores publiés des sections 1 à 5 (exact, et cases quand
+elles sont publiées), sans modèle. Pour chaque fichier, il a d'abord vérifié que les cibles sont bien
+les premières images du jeu déclaré dans `configs/datasets/`.
+
+- **Un seul écart, un arrondi :** Gemma QAT Q4_0 (section 3) obtient exactement 79,25 % de cases. Le
+  tableau indique 79,2 % ; l'arrondi au supérieur donnerait 79,3 %. Le chiffre publié reste tel quel.
+- **Gemma QAT Q4_0 ne lit presque rien :** sur les **cases occupées**, sa précision est de 20,7 % et son
+  rappel de 11,8 %, contre 99,8 % et 98,4 % en Q8_0. Les 79,2 % de cases viennent surtout des cases
+  vides.
+- **Même effet hors distribution :** Gemma entraîné sur paulprt a 70,6 % de cases justes sur Kaggle,
+  mais seulement 22,7 % de précision et 24,7 % de rappel sur les cases occupées.
+- **À n = 50, les IC sont larges :** SmolVLM a [89,5 ; 99,6] en Q4_K_M et [83,8 ; 97,9] en Q8_0.
+- **Outil :** `python -m image2fen.eval --backend predictions|hf|gguf --dataset configs/datasets/<jeu>.yaml …`
+  écrit `report.json` et `report.md`. Seul le backend `predictions` a tourné sur de vraies données. Les
+  backends `hf` et `gguf` n'ont **pas encore été exécutés** avec un modèle.
