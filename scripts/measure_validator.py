@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import yaml  # noqa: E402
 
+from image2fen.eval import load_predictions  # noqa: E402
 from image2fen.fen import score  # noqa: E402
 from image2fen.validate import validate  # noqa: E402
 
@@ -39,8 +40,7 @@ def main() -> None:
     entries, groups = yaml.safe_load((ROOT / "configs/published.yaml").read_text()), {}
     res = {"runs": {}}
     for e in entries:
-        rows = [json.loads(line) for line in open(ROOT / e["predictions"])]
-        rows = [{"pred": r.get("raw", r["pred"]), "target": r.get("target") or r["fen"]} for r in rows]
+        rows = load_predictions(ROOT / e["predictions"])
         assert len(rows) == e["n"], (e["id"], len(rows))
         res["runs"][e["id"]] = measure(rows)
         for g in (f"section {e['section']}", "all"):

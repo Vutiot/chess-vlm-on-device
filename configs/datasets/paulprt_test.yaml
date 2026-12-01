@@ -1,0 +1,3 @@
+name: paulprt test
+manifest: ~/data/paulprt/test.jsonl    # scripts/prepare_paulprt.py
+n: 500

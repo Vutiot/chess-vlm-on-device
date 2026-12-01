@@ -7,11 +7,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from unsloth import FastVisionModel  # noqa: E402
+import yaml  # noqa: E402
+import unsloth  # noqa: E402, F401  (must be imported before transformers)
 
 from image2fen.data import FenSFTDataset, read_manifest  # noqa: E402
-from image2fen.infer import evaluate  # noqa: E402
-from image2fen.revisions import unsloth_model  # noqa: E402
+from image2fen.infer import evaluate, load_for_eval  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model", help="HF id or path to a saved lora/ dir")
@@ -26,17 +26,11 @@ a = ap.parse_args()
 if not a.config and not a.image_size:
     ap.error("pass the training --config (or --image-size): the size depends on the model, e.g. 448 for Gemma, 512 for SmolVLM")
 
-model, processor = FastVisionModel.from_pretrained(**unsloth_model(a.model, a.load_in_4bit), load_in_4bit=a.load_in_4bit)
-if a.config:
-    import yaml
-    cfg = yaml.safe_load(open(a.config))
-    a.image_size = a.image_size or cfg["image_size"]
-    a.max_soft_tokens = a.max_soft_tokens or cfg.get("max_soft_tokens")
-    for k, v in (cfg.get("image_processor") or {}).items():
-        setattr(processor.image_processor, k, v)
+cfg = yaml.safe_load(a.config.read_text()) if a.config else {}
 if a.max_soft_tokens:
-    processor.image_processor.max_soft_tokens = a.max_soft_tokens
-FastVisionModel.for_inference(model)
+    cfg["max_soft_tokens"] = a.max_soft_tokens
+a.image_size = a.image_size or cfg["image_size"]
+model, processor = load_for_eval(a.model, cfg, a.load_in_4bit)
 ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl"), image_size=a.image_size)
 log = Path(a.model) / f"{a.split}_preds.jsonl" if Path(a.model).exists() else None
 res = evaluate(model, processor, ds, a.n, log)

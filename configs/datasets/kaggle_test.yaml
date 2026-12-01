@@ -1,0 +1,3 @@
+name: Kaggle test
+manifest: ~/data/image2fen/test.jsonl  # scripts/prepare_data.py
+n: 1000                                # first rows; the published scores use 1,000

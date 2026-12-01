@@ -1,0 +1,4 @@
+name: 15 Lichess / Chess.com boards
+manifest: data/ood15.csv
+image_dir: ~/data/image2fen/real/img   # images are not in the repository
+n: 15

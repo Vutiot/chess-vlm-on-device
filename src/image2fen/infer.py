@@ -9,6 +9,20 @@ from tqdm import tqdm
 
 from .data import MAX_NEW_TOKENS, FenSFTDataset, to_messages
 from .fen import extract_board, score
+from .revisions import unsloth_model
+
+
+def load_for_eval(model: str, cfg: dict, load_in_4bit: bool = False):
+    """Load a Hub model or a LoRA directory with Unsloth and the image settings of a training config."""
+    from unsloth import FastVisionModel
+
+    model, processor = FastVisionModel.from_pretrained(**unsloth_model(model, load_in_4bit), load_in_4bit=load_in_4bit)
+    for k, v in (cfg.get("image_processor") or {}).items():
+        setattr(processor.image_processor, k, v)
+    if cfg.get("max_soft_tokens"):
+        processor.image_processor.max_soft_tokens = cfg["max_soft_tokens"]
+    FastVisionModel.for_inference(model)
+    return model, processor
 
 
 @torch.inference_mode()

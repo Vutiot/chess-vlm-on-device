@@ -57,6 +57,15 @@ python scripts/evaluate.py outputs/<run>/lora --config configs/gemma4_e2b.yaml -
 python scripts/export_gguf.py outputs/<run>/lora
 ```
 
+Evaluation of any model or saved predictions, with confidence intervals (datasets in `configs/datasets/`):
+
+```bash
+python -m image2fen.eval --backend predictions --dataset configs/datasets/kaggle_test.yaml \
+    --predictions outputs/<run>/lora/test_preds.jsonl --out-dir outputs/eval/<name>
+```
+
+The `hf` and `gguf` backends have not been run with a real model yet.
+
 Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `valid` (parsable FEN).
 
 ## Fixes vs. the old notebook

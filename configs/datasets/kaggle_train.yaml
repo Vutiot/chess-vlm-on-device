@@ -1,0 +1,3 @@
+name: Kaggle train (images seen in training)
+manifest: ~/data/image2fen/train.jsonl # scripts/prepare_data.py
+n: 200
