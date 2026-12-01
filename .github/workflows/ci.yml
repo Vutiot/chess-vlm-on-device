@@ -15,5 +15,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
+      # The tests only import image2fen.fen (standard library): no PyTorch or CUDA.
+      - run: pip install pytest==9.2.0
       - run: pytest -q

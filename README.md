@@ -1,5 +1,7 @@
 # Image2FEN
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 Chess board image → FEN piece placement, with a small VLM fine-tuned (LoRA/QLoRA, Unsloth) then
 quantized to GGUF.
 
