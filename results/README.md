@@ -1,41 +1,170 @@
-# Résultats Image2FEN (dataset Kaggle, 10 000 images d'entraînement)
+# Résultats Image2FEN
 
-Quadro RTX 5000. Val : 500 images. Loss val : 200 images, toutes les 25 steps.
+Matériel : Quadro RTX 5000 (16 Go) pour l'entraînement et l'évaluation HF/PEFT ; CPU de la même VM
+(2 threads) pour les GGUF. **Rien n'a été mesuré sur téléphone.**
 
-## Unsloth vs Hugging Face
+Métriques (`src/image2fen/fen.py`) :
 
-| Modèle | Méthode | Temps (min) | VRAM max (Go) | Loss val | Val exact | Val cases |
-|---|---|---|---|---|---|---|
-| SmolVLM-256M | Unsloth LoRA 16-bit | 36 | 2.6 | 0.00223 | 99.2 % | 99.79 % |
-| SmolVLM-256M | HF LoRA 16-bit | 61 | 4.42 | 0.00232 | 99.2 % | 99.59 % |
-| SmolVLM-256M | HF full fine-tune (sans PEFT) | 39 | 6.34 | 0.00084 | 100.0 % | 100.0 % |
-| Gemma 4 E2B QAT | Unsloth QLoRA 4-bit | 130 | 8.24 | 0.0015 | 97.6 % | 99.15 % |
-| Gemma 4 E2B QAT | HF QLoRA 4-bit | 220 | 13.08 | 0.02682 | 65.2 % | 98.28 % |
-| Gemma 4 E2B QAT | HF non quantisé, vision + 6 couches | 320 | 14.71 | 0.00174 | 98.4 % | 99.57 % |
+- **exact** : les 64 cases sont justes ;
+- **cases** : part des 64 cases justes, comptée **0 si le FEN est invalide** ;
+- **valide** : le FEN se lit comme 8 rangées de 8 cases.
 
-![Unsloth vs HF](plots/unsloth_vs_hf_10k_kaggle.png)
+Les pourcentages ont été recalculés le 01/12/2026 à partir des prédictions image par image. Ces
+prédictions et les logs (`logs/`, `outputs/`) sont hors git. Le dépôt ne contient que
+`results/runs/*/val_metrics.json` (validation, modèles entraînés sur Kaggle), `results/gguf_val50.json`
+et les graphes : les scores de test, hors distribution et de quantisation simulée ne sont donc pas
+vérifiables depuis le dépôt seul. Les poids n'y sont pas non plus.
 
-![Loss train/eval](plots/loss_train_eval_10k_kaggle.png)
+**Chaque section utilise ses propres runs. Ne pas combiner les chiffres de sections différentes.**
+
+## 1. Entraînement et test sur Kaggle
+
+Données : `koryakinp/chess-positions`, 10 000 images d'entraînement, 1 epoch (625 steps), Unsloth.
+Modèles évalués **avant toute conversion GGUF** (HF/PEFT).
+
+Runs : `smolvlm-256m-fen_20261109-0943` (LoRA 16-bit) et `gemma4-e2b-fen_20261109-0759` (QLoRA 4-bit,
+Gemma d'origine, pas la version QAT).
+
+| Modèle | Split | n | Exact | Cases | FEN valides |
+|---|---|---|---|---|---|
+| SmolVLM-256M | val, avant fine-tuning | 100 | 0 % | 0 % | 0 % |
+| SmolVLM-256M | train (images vues) | 200 | 100 % | 100 % | 100 % |
+| SmolVLM-256M | val | 500 | 99,4 % | 99,60 % | 99,6 % |
+| SmolVLM-256M | **test** | 1 000 | **99,8 %** | 99,80 % | 99,8 % |
+| Gemma 4 E2B | val, avant fine-tuning | 100 | 0 % | 8,5 % | 19 % |
+| Gemma 4 E2B | train (images vues) | 200 | 98,5 % | 99,97 % | 100 % |
+| Gemma 4 E2B | val | 500 | 97,8 % | 99,96 % | 100 % |
+| Gemma 4 E2B | **test** | 1 000 | **97,7 %** | 99,84 % | 99,9 % |
+
+- Les scores « avant fine-tuning » viennent de deux runs séparés du modèle de base :
+  `smolvlm-256m-fen_20261109-1045` et `gemma4-e2b-fen_20261109-0743`.
+- Temps d'entraînement : SmolVLM 40 min, Gemma 1 h 42. L'entraînement de SmolVLM a tourné pendant la
+  validation de Gemma sur le même GPU : ses 40 min sont sans doute un peu surestimées.
+- Le **99,8 %** vaut pour le modèle **non converti** (HF/PEFT) et **uniquement sur Kaggle** : les
+  versions GGUF sont évaluées à part (section 3), les autres styles de plateau aussi (section 5).
+- Pas de surapprentissage visible : moins de 1 point d'écart entre train et test.
+- Pas de fuite : aucun chemin d'image ni FEN commun entre train (78 000 images, donc aussi les 10 000
+  utilisées), val (2 000) et test (20 000).
 
 ![Métriques finales](plots/metrics_10k_kaggle.png)
 
-Notes :
+*Runs du 09/11/2026 (ceux du tableau) : train n = 200, val n = 500, test n = 1 000.*
 
-- La VRAM des runs Unsloth a été mesurée sur des runs de 30 steps.
-- Gemma non quantisé : seules la vision et les 6 dernières couches sont entraînées (le modèle entier ne tient pas sur la carte). Le run a été repris au step 500 après un disque plein ; son temps est celui du premier passage.
-- L'axe du temps du graphe Unsloth vs HF est estimé au prorata des steps.
+![Loss train/eval](plots/loss_train_eval_10k_kaggle.png)
 
-## GGUF llama.cpp (50 images val, CPU)
+*Autres runs : relances du 20/11/2026 avec une loss de validation toutes les 25 steps (200 images),
+`smolvlm-256m-fen_20261120-1351` et `gemma4-e2b-fen_20261120-1447`. Elles obtiennent 99,2 % et 97,2 %
+exact en val (n = 500).*
 
-| Run | Exact | Cases | FEN valides |
+## 2. Unsloth contre Hugging Face
+
+Données : mêmes 10 000 images Kaggle. Split : **val, n = 500**, modèles non convertis. Gemma est ici la
+version **QAT**, pas celle de la section 1. Le temps inclut une loss de validation (200 images) toutes
+les 25 steps. Un run par ligne.
+
+| Modèle | Méthode | Run | Temps | VRAM max | Exact (val) | Cases (val) |
+|---|---|---|---|---|---|---|
+| SmolVLM-256M | Unsloth LoRA 16-bit | `smolvlm-256m-fen_20261120-1351` | 36 min | 2,6 Go * | 99,2 % | 99,79 % |
+| SmolVLM-256M | HF LoRA 16-bit | `smolvlm-256m-fen-hf_20261120-2235` | 61 min | 4,4 Go | 99,2 % | 99,59 % |
+| SmolVLM-256M | HF fine-tuning complet | `smolvlm-256m-fen-hf-full_20261120-2146` | 39 min | 6,3 Go | 100 % † | 100 % |
+| Gemma 4 E2B QAT | Unsloth QLoRA 4-bit | `gemma4-e2b-qat-fen_20261120-1742` | 130 min | 8,2 Go * | 97,6 % | 99,15 % |
+| Gemma 4 E2B QAT | HF QLoRA 4-bit | `gemma4-e2b-qat-fen-hf_20261121-0053` | 220 min | 13,1 Go | 65,2 % ‡ | 98,28 % |
+| Gemma 4 E2B QAT | HF non quantisé, vision + 6 couches | `gemma4-e2b-qat-fen-hf6_20261121-0714` | 320 min § | 14,7 Go | 98,4 % | 99,57 % |
+
+- \* VRAM Unsloth mesurée après coup sur des runs séparés de **30 steps sans évaluation** : pas
+  strictement comparable aux runs HF complets.
+- † Le 100 % du fine-tuning complet est un score de **validation** (n = 500). Ce modèle n'a pas été
+  évalué sur le test. Son learning rate est différent : 3e-5, contre 3e-4 pour les deux LoRA.
+- ‡ Cause non cherchée.
+- § Entraînement de la vision et des 6 dernières couches de texte seulement : le modèle entier ne tient
+  pas sur la carte. Learning rate 3e-5 (d'après le log), contre 2e-4 pour les QLoRA. Le run a planté à
+  la sauvegarde finale (disque plein) et a été repris au step 500 : le score vient de la reprise, le
+  temps vient du premier passage.
+- Une évaluation GGUF tournait sur le CPU pendant l'essentiel du run Unsloth SmolVLM (36 min). Le run
+  HF LoRA du tableau est une relance faite pour éviter ce type de chevauchement. Le premier essai
+  (`smolvlm-256m-fen-hf_20261120-2029`, en partie en même temps qu'un export GGUF) avait donné 61 min
+  et 99,4 %.
+
+**Conclusion :** sur SmolVLM, Unsloth est **environ 40 % plus rapide à précision égale** (36 min contre
+61 min en LoRA). Ces runs ne montrent pas qu'Unsloth est plus précis : il n'y a qu'un run par
+méthode, et l'échec de HF QLoRA sur Gemma n'est pas expliqué.
+
+![Unsloth vs HF](plots/unsloth_vs_hf_10k_kaggle.png)
+
+*Mêmes runs que le tableau. L'axe du temps est estimé au prorata des steps.*
+
+## 3. GGUF avec llama.cpp
+
+Split : **val Kaggle, n = 50** (les 50 premières images), CPU de la VM, vision (mmproj) en **Q8_0**
+pour toutes les lignes. **À n = 50, une image vaut 2 points** : de petits écarts, comme 98 % contre
+94 % ou 96 %, ne permettent pas de classer les modèles.
+
+Runs : SmolVLM = `smolvlm-256m-fen_20261109-0943` (section 1) ; Gemma d'origine =
+`gemma4-e2b-fen_20261120-1447` (la relance, **pas** le run testé sur 1 000 images) ; Gemma QAT =
+`gemma4-e2b-qat-fen_20261120-1742` (Unsloth QLoRA, section 2).
+
+| Modèle | Texte | Taille texte | Taille mmproj Q8_0 | Total | Exact | Cases | FEN valides |
+|---|---|---|---|---|---|---|---|
+| SmolVLM-256M | Q4_K_M | 125 Mo | 104 Mo | 229 Mo | 98 % | 98,0 % | 98 % |
+| SmolVLM-256M | Q8_0 | 175 Mo | 104 Mo | 279 Mo | 94 % | 94,0 % | 94 % |
+| Gemma 4 E2B d'origine | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 98 % | 99,97 % | 100 % |
+| Gemma 4 E2B d'origine | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | 62 % | 82,7 % | 84 % |
+| Gemma 4 E2B QAT | Q8_0 | 4,95 Go | 557 Mo | 5,50 Go | 96 % | 98,0 % | 98 % |
+| Gemma 4 E2B QAT | Q4_0 | 3,35 Go | 557 Mo | 3,91 Go | **0 %** | 79,2 % | 98 % |
+
+Tailles en unités décimales (1 Go = 10⁹ octets).
+
+- **mmproj : utiliser Q8_0, le seul évalué.** Les fichiers f16 exportés (190 Mo pour SmolVLM, 986 Mo
+  pour Gemma QAT) n'ont pas été évalués.
+- **Gemma en Q4 pèse 3,9 à 4,4 Go avec la vision**, pas seulement 3,35 Go : 3,91 Go en Q4_0 + mmproj
+  Q8_0, 4,40 Go en Q4_K_M (3,42 Go) + mmproj f16. Cette dernière combinaison n'a pas été évaluée.
+- SmolVLM Q8_0 : 3 FEN invalides sur 50. Deux sont tronqués (le dernier caractère manque) et un contient
+  un pion en trop, erreur que Q4_K_M fait aussi sur la même image. Cause non cherchée.
+- Gemma QAT Q4_0 : 98 % des FEN sont valides mais aucun plateau n'est exact. Les « 79,2 % de cases »
+  trompent, car la plupart des cases d'un plateau Kaggle sont vides. Cause non cherchée.
+
+Gemma 4 avec llama.cpp (options utilisées pour l'évaluation) :
+`--jinja --chat-template "$(cat configs/gemma4_nothink.jinja)" --image-min-tokens 256 --image-max-tokens 256`.
+
+## 4. Quantisation simulée (sans llama.cpp)
+
+Modèle : SmolVLM **entraîné sur paulprt** (run `smolvlm-256m-fen-paulprt_20261109-1426`,
+checkpoint 2700). Split : **test paulprt, n = 200**. Les poids d'une seule partie sont arrondis
+(`scripts/sim_quant.py`, proche de Q4_1) ; l'autre reste en 16-bit. Ce ne sont **pas** des fichiers
+GGUF : ces chiffres ne se comparent pas à ceux de la section 3.
+
+| Partie quantisée | 16-bit (référence) | Q8_0 | Q4 |
 |---|---|---|---|
-| gemma_orig_q4_0 | 62 % | 82.7 % | 84 % |
-| gemma_orig_q8_0 | 98 % | 100.0 % | 100 % |
-| gemma_qat_q4_0 | 0 % | 79.2 % | 98 % |
-| gemma_qat_q8_0 | 96 % | 98.0 % | 98 % |
-| smol_q4_k_m | 98 % | 98.0 % | 98 % |
-| smol_q8_0 | 94 % | 94.0 % | 94 % |
+| Texte | 99,5 % | 99,5 % | **96,5 %** (−3 points) |
+| Vision | 99,5 % | 99,5 % | **100 %** (sans perte) |
 
-Gemma 4 avec llama.cpp : utiliser `--jinja --chat-template "$(cat configs/gemma4_nothink.jinja)" --image-min-tokens 256 --image-max-tokens 256`.
+Score : exact. À n = 200, une image vaut 0,5 point : l'écart entre 99,5 % et 100 % est d'une seule image.
 
-Les poids ne sont pas dans ce dépôt.
+## 5. Hors distribution
+
+Chaque modèle maîtrise le style sur lequel il a été entraîné et s'effondre ailleurs. Modèles non
+convertis. Les modèles entraînés sur Kaggle sont ceux de la section 1.
+
+Les modèles entraînés sur paulprt (`paulprt/chess-board-to-fen`, 56 144 images) sont :
+
+- SmolVLM, `smolvlm-256m-fen-paulprt_20261109-1426` : arrêté au checkpoint 2700 sur 3 509 steps, choisi
+  sur 200 images de val paulprt ;
+- Gemma, `gemma4-e2b-fen-paulprt_20261109-1425` : epoch complète.
+
+| Entraîné sur | Évalué sur | n | SmolVLM exact | SmolVLM cases | Gemma exact | Gemma cases |
+|---|---|---|---|---|---|---|
+| Kaggle | paulprt (test) | 100 | 0 % | 3,2 % | 6 % | 46,1 % |
+| Kaggle | plateaux Lichess/Chess.com | 15 | 5/15 | 33 % | 4/15 | 77 % |
+| paulprt | paulprt (test) | 500 | 99,6 % | 99,98 % | 100 % | 100 % |
+| paulprt | Kaggle (test) | 500 | 0 % | 4,0 % | 0 % | 70,6 % |
+| paulprt | plateaux Lichess/Chess.com | 15 | 1/15 | 12 % | 2/15 | 76 % |
+
+- Les 15 « plateaux réels » ne sont **ni des photos ni des captures d'écran d'utilisateurs** : ce sont
+  des images générées par les services d'images de Lichess (8) et de Chess.com (7), avec des thèmes
+  variés et un FEN connu. Aucune photo d'échiquier n'a été testée. À n = 15, une image vaut
+  6,7 points.
+- Les cases suivent la métrique stricte (0 si le FEN est invalide). Pour SmolVLM entraîné sur Kaggle,
+  seuls 5 FEN sur 15 sont valides, et les 5 sont exacts : d'où 33 % dans les deux colonnes.
+- Pas de FEN commun entre les 500 images de test paulprt et les 56 144 images d'entraînement. Le test
+  paulprt complet (2 000 images) en partage un avec l'entraînement, la val (1 000) deux. Val et test
+  paulprt viennent du fichier de test officiel.
