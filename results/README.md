@@ -302,3 +302,69 @@ testées par multiples de 20, pour que 90 % et 95 % tombent juste).
   lumière, flou). **Ce ne sont pas des photos** : un bon score dessus ne prouve rien sur de vraies photos.
   Le jeu n'a pas encore été généré et aucun modèle n'a été évalué dessus. Protocole pour de vraies
   photos : [docs/annotation_guide.md](../docs/annotation_guide.md).
+
+## 10. Réévaluation GGUF avec le prétraitement aligné (02/12/2026)
+
+`scripts/run_after_reboot.sh` (`scripts/eval_gguf.py` corrigé, `python -m image2fen.eval --backend gguf`) :
+**val Kaggle, n = 50** (les 50 mêmes images qu'en section 3), CPU de la VM, 2 threads. Prétraitement aligné
+sur HF : même redimensionnement, même prompt, template SmolVLM exact, 96 tokens au maximum. Les rapports
+sont dans `results/eval/<nom>/report.json`. Les sorties brutes de llama.cpp (`predictions.jsonl`) restent
+hors git. **Les chiffres de la section 3 ne changent pas.**
+
+| Modèle | mmproj | Exact [IC 95 %] | Cases [IC 95 %] | FEN valides | FEN tronqués | Temps par image |
+|---|---|---|---|---|---|---|
+| SmolVLM-256M Q8_0 | Q8_0, 2048 px (celui de la section 3) | 94 % [83,8 ; 97,9] | 94,0 % [86 ; 100] | 94 % | 2 | ~33 s |
+| SmolVLM-256M Q8_0 | **Q8_0 corrigé, 1024 px** | **98 % [89,5 ; 99,6]** | 98,0 % [94 ; 100] | 98 % | **0** | **~10 s** |
+| Gemma 4 E2B QAT Q4_0 | Q8_0 | 0 % [0 ; 7,1] | 79,1 % [74,84 ; 82,22] | 98 % | 0 | ~15 s |
+| Gemma 4 E2B d'origine Q4_0 | Q8_0 | 62 % [48,2 ; 74,1] | 84,3 % [73,94 ; 92,88] | 86 % | 2 | ~16 s |
+
+Temps par image : durée de chaque étape dans `logs/run_after_reboot.log`, divisée par 50. Ce temps
+comprend le rechargement du modèle par `llama-mtmd-cli` à chaque image.
+
+- **Avec l'ancien mmproj, le nouveau prétraitement redonne exactement le score de la section 3** pour
+  SmolVLM (94 %, mêmes 3 erreurs). Gemma QAT et Gemma d'origine en Q4_0 retrouvent aussi leurs scores
+  publiés, 0 % et 62 %.
+- **Le mmproj à 1024 px supprime les 2 FEN tronqués et rend SmolVLM environ 3 fois plus rapide.**
+  L'erreur restante (un pion en trop) est aussi faite par Q4_K_M. Le gain de 94 à 98 % ne représente que
+  **2 images** et **les IC se chevauchent** : n = 50 ne permet pas de conclure à une meilleure précision.
+  SmolVLM Q4_K_M n'a pas été réévalué avec ce mmproj.
+- **Gemma QAT Q4_0 reste à 0 %** avec un prétraitement aligné : **le prétraitement n'est pas en cause.**
+  Sur les cases occupées, sa précision est de 22 % et son rappel de 13 %. Il reste la quantisation Q4_0 du
+  texte, ou son exécution dans llama.cpp.
+- Gemma d'origine en Q4_0 : 62 % comme publié. Le nouveau script signale 2 sorties tronquées, auxquelles il
+  manque une rangée.
+- Abstention (`validate.py`) : SmolVLM avec le mmproj à 1024 px accepte 98 % des réponses et les acceptées
+  sont toutes exactes. Gemma QAT Q4_0 n'en accepte que 18 %, toutes fausses.
+
+## 11. Baseline : CNN sur les 64 cases (02/12/2026)
+
+`scripts/train_cnn_baseline.py` : petit CNN (289 133 paramètres, **1,17 Mo** en float32) qui classe
+chacune des 64 cases (13 classes). Il a été entraîné sur les **10 000 mêmes images Kaggle** que les VLM,
+pendant 5 epochs, en **4 min 46 s** sur la Quadro RTX 5000. La val (n = 500) atteint 100 % aux epochs 4
+et 5 ; c'est la dernière epoch qui est gardée, sans sélection sur les jeux de test. Un seul run (graine
+0). Rapports : `results/eval/cnn_*/report.json` et `results/eval/cnn_metrics.json`. Le modèle est dans
+`outputs/`, hors git.
+
+| Jeu | n | Exact [IC 95 %] | Cases | VLM non convertis, même jeu (sections 1 et 5) |
+|---|---|---|---|---|
+| Kaggle test | 1 000 | **100 % [99,6 ; 100]** (1 000/1 000) | 100 % | SmolVLM 99,8 % [99,3 ; 99,9], Gemma 97,7 % [96,6 ; 98,5] |
+| paulprt test | 500 | 1,4 % [0,7 ; 2,9] (7/500) | 68,0 % | entraînés sur Kaggle, n = 100 : SmolVLM 0 %, Gemma 6 % |
+| 15 plateaux Lichess/Chess.com | 15 | **13/15 [62,1 ; 96,3]** | 99,6 % | SmolVLM 5/15, Gemma 4/15 |
+
+- **Temps CPU :** environ **52 ms par image** (médiane sur 100 images, 2 threads), avec le décodage et le
+  redimensionnement mais sans le démarrage de Python. Ce n'est **pas comparable** aux 10 à 33 s par image
+  de `llama-mtmd-cli` (section 10), qui recharge le modèle à chaque image.
+- **Sur Kaggle, le CNN égale au moins les VLM**, pour un modèle environ 200 fois plus petit que SmolVLM en
+  GGUF (229 Mo). Les IC de SmolVLM et du CNN se chevauchent.
+- **Sur les 15 plateaux, le CNN fait mieux que les VLM (13/15 contre 5/15 et 4/15), mais avec des
+  réserves importantes :**
+  - n = 15, donc **l'IC est très large** ;
+  - ce sont des **rendus numériques nets, recadrés exactement sur les 64 cases**. C'est la situation idéale
+    pour un modèle qui découpe l'image en 64 carrés égaux ;
+  - le CNN ne sait pas trouver un plateau dans une image plus grande, et une bordure, une perspective ou un
+    recadrage approximatif décalent ses cases.
+- **Sur paulprt, il échoue comme les VLM entraînés sur Kaggle** : 68 % des cases, mais seulement 38 % de
+  précision et 35 % de rappel sur les cases occupées.
+- **Aucune vraie photo n'a été testée** : ces chiffres ne disent rien du cas réel (photo d'un échiquier ou
+  d'un livre). Voir `docs/annotation_guide.md` et la section 9.
+

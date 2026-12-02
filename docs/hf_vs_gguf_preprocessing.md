@@ -4,7 +4,22 @@ Comparaison faite **en lisant le code et les métadonnées des fichiers GGUF**, 
 Versions : llama.cpp `5f83714` (celle des GGUF), transformers 5.17.0. Les scores GGUF de
 `results/README.md` viennent de **l'ancien** `eval_gguf.py` et **n'ont pas été recalculés**.
 
-## Résumé
+## Conclusion après réévaluation (02/12/2026)
+
+Les 4 réévaluations de `scripts/run_after_reboot.sh` ont tourné le 02/12 avec le script corrigé, sur les
+50 mêmes images de val. Voir la section 10 de `results/README.md`.
+
+- **SmolVLM : le mmproj réglé à 2048 px explique très probablement les FEN tronqués et la lenteur.** Avec
+  l'ancien mmproj, le nouveau script redonne exactement le score publié (94 %, mêmes 3 erreurs, dont les
+  2 FEN tronqués). Le template, le redimensionnement et la limite de tokens ne changeaient donc rien.
+  Seul le mmproj réglé à 1024 px change le résultat : 98 %, **aucun FEN tronqué**, environ 10 s par image
+  au lieu de 33 s. Avec seulement 2 sorties tronquées et n = 50, ce n'est pas une preuve, mais c'est la
+  seule différence entre les deux runs.
+- **Gemma QAT Q4_0 : toujours 0 %** avec un prétraitement identique à HF. **Le prétraitement n'est pas en
+  cause** : il reste la quantisation Q4_0 du texte, ou son exécution dans llama.cpp. Rien ici ne permet de
+  trancher entre les deux. Gemma d'origine en Q4_0 reste à 62 %.
+
+## Résumé de l'analyse (01/12/2026, avant réévaluation)
 
 1. **SmolVLM : le mmproj évalué n'utilise pas la bonne taille d'image.** Le modèle a été entraîné et
    évalué sous HF avec `longest_edge: 1024`, soit 2×2 tuiles + 1 vue globale = 5 images (320 tokens
@@ -81,7 +96,7 @@ PYTHONPATH=~/llama.cpp/gguf-py $P -m gguf.scripts.gguf_dump --no-tensors \
 `--image-max-tokens 256` donnerait aussi une grille 2×2, mais par un autre chemin de redimensionnement
 (bicubique, vue globale tirée directement de l'image de départ). Il vaut mieux corriger la métadonnée.
 
-## Réévaluer (PAS ENCORE LANCÉ)
+## Réévaluer (fait le 02/12/2026, voir la conclusion plus haut)
 
 `scripts/run_after_reboot.sh` enchaîne tout ceci : la copie corrigée du mmproj, les réévaluations (SmolVLM
 Q8_0 avec les deux mmproj, Gemma QAT et d'origine en Q4_0) et la baseline CNN. Il refuse de démarrer si la

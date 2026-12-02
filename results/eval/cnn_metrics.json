@@ -1,0 +1,44 @@
+{
+ "train_images": 10000,
+ "epochs": 5,
+ "width": 32,
+ "seed": 0,
+ "device": "cuda",
+ "history": [
+  {
+   "epoch": 1,
+   "loss": 0.42102833823263647,
+   "val_exact": 0.966,
+   "seconds": 58.8
+  },
+  {
+   "epoch": 2,
+   "loss": 0.008495413564285263,
+   "val_exact": 0.978,
+   "seconds": 115.4
+  },
+  {
+   "epoch": 3,
+   "loss": 0.0019837403853656724,
+   "val_exact": 0.996,
+   "seconds": 172.3
+  },
+  {
+   "epoch": 4,
+   "loss": 0.0014017054033465684,
+   "val_exact": 1.0,
+   "seconds": 229.4
+  },
+  {
+   "epoch": 5,
+   "loss": 0.00044948481433093547,
+   "val_exact": 1.0,
+   "seconds": 286.3
+  }
+ ],
+ "parameters": 289133,
+ "model_MB": 1.169689,
+ "cpu_ms_per_image_median": 52.31776399887167,
+ "cpu_images_timed": 100,
+ "cpu_threads": 2
+}

@@ -85,8 +85,12 @@ Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `
 ## Remarks
 
 - For clean diagrams, a small CNN that classifies each of the 64 squares is the obvious lighter
-  alternative. The code is ready (`scripts/train_cnn_baseline.py`, 289k weights, 1.2 MB) but the model has
-  not been trained or measured yet. It needs a straight board that fills the image. The bet on a VLM is robustness to arbitrary
+  alternative. It was measured (`scripts/train_cnn_baseline.py`, 1.17 MB, about 52 ms per image on 2 CPU
+  threads, one run): 100 % exact on the Kaggle test (n = 1,000) and 13/15 on the Lichess/Chess.com
+  renders, against 5/15 and 4/15 for the VLMs. These renders are clean and cropped exactly to the
+  board, the ideal case for a model that cuts the image into 64 equal squares. It fails on paulprt
+  (1.4 %), like the VLMs trained on Kaggle, and was not tested on photos ([results](results/README.md),
+  section 11). It needs a straight board that fills the image. The bet on a VLM is robustness to arbitrary
   inputs (cropped screenshots, photos, books) with a single model. The current models do not show
   that robustness yet, see "Limits".
 - Augmentation keeps the geometry (no flip/rotation: they change the FEN): rescale, borders,
@@ -100,6 +104,11 @@ files were evaluated on the VM's CPU (Kaggle val, n = 50).
 - llama.cpp route: merged model → GGUF + **Q8_0 mmproj**, the only mmproj evaluated. f16 mmproj files
   were exported but not evaluated. SmolVLM Q4_K_M scored 98 % exact. Gemma 4 E2B in Q4_0 did not hold
   up: 62 % for the original model, 0 % for QAT. Qwen3.5-0.8B was not exported.
+- The SmolVLM mmproj evaluated at first used 2048 px instead of the 1024 px used in training. With a
+  corrected copy, SmolVLM Q8_0 scored 98 % instead of 94 % (n = 50, overlapping intervals), with no
+  truncated FEN, at about 10 s per image instead of 33 s. Gemma QAT Q4_0 stays at 0 % with the same
+  preprocessing as HF: the Q4_0 quantization is in question, not the preprocessing
+  ([results](results/README.md), section 10).
 - Gemma-native route, not tried: LiteRT-LM (`.litertlm`), used by Google AI Edge Gallery. To check:
   conversion of a fine-tuned checkpoint.
 
@@ -118,9 +127,10 @@ python -m image2fen.serve --backend gguf --model $G/smolvlm-fen-q4_k_m.gguf \
 curl --data-binary @board.png http://127.0.0.1:8000/fen
 ```
 
-- The **gguf backend has not been run with a real model yet**. The `-1024` mmproj must be created first, see
+- The **demo's gguf backend has not been run with a real model yet** (the evaluation used the same
+  code). The `-1024` mmproj is made by `scripts/run_after_reboot.sh`, see
   [docs/hf_vs_gguf_preprocessing.md](docs/hf_vs_gguf_preprocessing.md). `llama-mtmd-cli` reloads the model
-  for each image: expect tens of seconds per image on the VM's CPU.
+  for each image: about 10 s per image for SmolVLM on the VM's CPU (2 threads).
 - The image must be cropped to the board, with white at the bottom: the demo does not detect the board.
   It is resized like in the evaluation (which makes it square).
 - The image does not say whose turn it is: the Lichess link assumes white to move, no castling.
