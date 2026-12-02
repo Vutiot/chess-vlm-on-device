@@ -98,6 +98,9 @@ Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `
 
 ## Smartphone target (Pixel 8 Pro, Tensor G3, 12 GB RAM): not tested yet
 
+Benchmark ready, not run yet: [docs/pixel_benchmark.md](docs/pixel_benchmark.md). It uses the same 50
+images and GGUF files as the VM, a fixed bundle (`scripts/pixel/`) and a comparison script.
+
 Target: local inference with llama.cpp. Nothing has been run or measured on a phone so far; the GGUF
 files were evaluated on the VM's CPU (Kaggle val, n = 50).
 
