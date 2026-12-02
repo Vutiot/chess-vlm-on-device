@@ -167,6 +167,92 @@ le run VM **du même modèle**.
 apparié dira surtout si le téléphone donne les mêmes réponses que la VM. Avec le même GGUF et un décodage
 greedy, c'est attendu, à quelques différences de calcul près.
 
+## Depuis Windows (`adb.exe`, partage de connexion du téléphone)
+
+Variante des étapes 3 à 5 quand le téléphone est branché sur un PC Windows plutôt que sur la VM. Utiliser
+**`adb.exe` de Windows**, pas `adb` dans WSL : sous WSL, il ne voit ni l'USB ni le réseau local.
+`<vm>` désigne l'hôte SSH de la VM, `<numéro_de_série>` celui du téléphone (`adb.exe devices`) et `<ip>`
+l'adresse utilisée par `adb.exe connect`.
+
+1. **Copier le bundle sur le PC, avant de passer sur le partage de connexion du téléphone.** Une fois le PC
+   connecté au téléphone, il peut ne plus atteindre la VM. Dans PowerShell :
+
+   ```powershell
+   scp -r <vm>:~/Projects/Image2FEN/outputs/pixel_bundle .
+   ```
+
+2. **Passer adb en Wi-Fi** (procédure déjà validée) :
+
+   ```powershell
+   adb.exe -s <numéro_de_série> tcpip 5555   # téléphone branché en USB, une fois
+   # débrancher le câble, activer le partage de connexion du téléphone, y connecter le PC
+   adb.exe connect <passerelle IPv4 du PC>:5555   # accepter la clé RSA sur le téléphone
+   ```
+
+3. **Copier le bundle sur le téléphone**, puis le placer dans le dossier personnel de Termux :
+
+   ```powershell
+   adb.exe -s <ip>:5555 push pixel_bundle /sdcard/Download/pixel_bundle
+   ```
+
+   ```sh
+   # dans Termux
+   termux-setup-storage
+   cp -r ~/storage/downloads/pixel_bundle ~/pixel_bundle
+   cd ~/pixel_bundle && sha256sum -c --quiet SHA256SUMS && echo "bundle OK"
+   ```
+
+4. **Facultatif : taper les commandes depuis le PC** avec le serveur SSH de Termux (port 8022) :
+
+   ```sh
+   # dans Termux, une fois
+   pkg install -y openssh
+   passwd          # mot de passe du compte Termux
+   sshd            # démarre le serveur sur le port 8022
+   whoami          # nom d'utilisateur à donner à ssh
+   ```
+
+   ```powershell
+   ssh -p 8022 <utilisateur>@<ip>
+   ```
+
+5. **Lancer les mesures sans connexion.** Le mode avion coupe aussi le partage de connexion, donc la
+   session SSH ou adb. Lancer en arrière-plan, puis couper :
+
+   ```sh
+   cd ~/pixel_bundle
+   termux-wake-lock
+   nohup sh run_on_phone.sh --model q4_k_m --threads 4 --label "avion, 85 %, câble débranché" > bench_q4.log 2>&1 &
+   ```
+
+   Activer ensuite le mode avion pendant la mesure, environ 10 min par modèle si le téléphone va aussi
+   vite que la VM. Désactiver le mode avion et se reconnecter pour suivre l'avancement
+   (`tail bench_q4.log`), puis lancer Q8_0 de la même façon. **Noter dans `--label` si le câble USB est
+   branché** : la charge chauffe le téléphone et peut changer les temps. `termux-wake-unlock` à la fin.
+
+6. **Rapatrier les résultats.** Dans Termux : `cp -r ~/pixel_bundle/results ~/storage/downloads/pixel_results`.
+   Sur le PC, toujours connecté au partage de connexion du téléphone :
+
+   ```powershell
+   adb.exe -s <ip>:5555 pull /sdcard/Download/pixel_results .
+   ```
+
+   Puis, de retour sur un réseau qui atteint la VM :
+
+   ```powershell
+   scp -r pixel_results <vm>:~/Projects/Image2FEN/outputs/pixel_bundle/phone_results
+   ```
+
+   Sur la VM, lancer `compare_phone_vm.py` comme à l'étape 5.
+
+7. **Refermer le mode Wi-Fi d'adb** (le port 5555 reste ouvert sinon) :
+
+   ```powershell
+   adb.exe -s <ip>:5555 usb
+   ```
+
+   Arrêter aussi `sshd` dans Termux s'il a servi (`pkill sshd`).
+
 ## 6. Suite possible : le CNN 64 cases sur le téléphone
 
 Le CNN de la section 11 (1,17 Mo, environ 52 ms par image sur 2 threads de la VM) serait bien plus léger.
