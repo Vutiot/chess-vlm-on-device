@@ -21,6 +21,28 @@ Ces 50 images sont celles de toutes les évals GGUF de la VM (sections 3 et 10 d
 `results/README.md`). Avec le mmproj à 1024 px, SmolVLM Q8_0 y obtient 98 % sur la VM. La référence de ce
 benchmark est un run de `phone_bench.py` sur la VM, avec le même bundle.
 
+### Référence VM (02/12/2026)
+
+Runs de `phone_bench.py` en mode `server`, 2 threads, sur le CPU de la VM, avec le bundle ci-dessous.
+Ils sont dans `outputs/pixel_bundle/results/`, hors git. Médianes sur les 50 images :
+
+| Modèle | Exact [IC 95 %] | Tronqués | Temps par image | dont prompt + image | Génération | Démarrage du serveur |
+|---|---|---|---|---|---|---|
+| Q4_K_M | 49/50 [89,5 ; 99,6] | 0 | 9,8 s | 9,3 s | 0,38 s (86 tokens/s) | 0,4 s |
+| Q8_0 | 49/50 [89,5 ; 99,6] | 0 | 9,8 s | 9,3 s | 0,37 s (87 tokens/s) | 0,6 s |
+
+- **Le mode serveur donne exactement les mêmes sorties que l'éval CLI de la VM**, sur les 50 images en
+  Q8_0 (section 10 de `results/README.md`). Q4_K_M et Q8_0 donnent aussi les mêmes sorties sur les 50
+  images. La seule erreur est un pion en trop, déjà connu.
+- **Presque tout le temps vient de l'image :** environ 95 % du temps total. Le mmproj découpe chaque
+  image en 4 tuiles et une vue globale, soit 352 tokens de prompt, et l'encodage prend environ 1,7 s par
+  tuile sur 2 threads (mesuré en mode `cli`). Le chargement du modèle (moins de 1 s) et la génération
+  (moins de 0,4 s) comptent peu.
+- **Conséquence pour le téléphone :** quantiser le texte plus fort ne rendra pas SmolVLM plus rapide. Le
+  levier, c'est le nombre de tuiles, par exemple une seule image de 512 px au lieu de 4 tuiles et d'une
+  vue globale. Cela demanderait de réentraîner le modèle et de mesurer à nouveau la précision : **rien de
+  cela n'est fait.**
+
 ## 1. Sur la VM : préparer le bundle (déjà fait le 02/12/2026)
 
 ```bash
