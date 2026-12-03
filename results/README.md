@@ -392,7 +392,7 @@ dans `outputs/pixel_bundle/results/phone/` (hors git).
 - **Conditions défavorables, non représentatives d'un usage optimal** : téléphone branché sur l'USB du PC
   (batterie « not charging », 46 → 43 %), fréquences plafonnées (cœurs big 1,6 à 2,1 GHz pour 2,9 GHz au
   maximum, mid 1,3 à 1,6 GHz pour 2,4), peau 39 → 41 °C, RAM presque pleine. Écran maintenu allumé.
-- Pas encore mesuré : GPU (une build Vulkan existe, voir section 13), autres nombres de threads.
+- GPU et modèle 512 px : voir section 15.
 
 ## 13. SmolVLM à 512 px sans découpage (03/12/2026)
 
@@ -431,16 +431,16 @@ CPU de la VM, 2 threads, mode serveur.
   touchés). Résultat : **1 passe d'encodeur, prompt de 86 tokens au lieu de 153, 2,2 s par image sur la
   VM au lieu de 4,1 s**, et 50/50 exacts au lieu de 49/50. Ce gain de 1 image n'est pas significatif
   (IC qui se chevauchent), mais le format est désormais celui de l'entraînement.
-- Binaires Android avec le patch (CPU, et Vulkan) : `~/llama.cpp-onepass/stripped/` sur la VM. Non testés
-  sur le téléphone.
+- Binaires Android avec le patch (CPU, et Vulkan) : `~/llama.cpp-onepass/stripped/` sur la VM. Testés
+  sur le téléphone en section 15.
 - Taille : LLM 125 Mo (Q4_K_M) ou 175 Mo (Q8_0), mmproj Q8_0 104 Mo.
-- Téléphone : non mesuré (téléphone indisponible). Le bundle `outputs/pixel_bundle_512` est prêt, avec
+- Téléphone : **mesuré en section 15** (6,5 s par image sur le CPU, 4,3 s sur le GPU avec le patch). Avant la mesure (téléphone indisponible) : Le bundle `outputs/pixel_bundle_512` est prêt, avec
   `SHA256SUMS`. Estimation par le nombre de passes d'encodeur, dans les conditions de la section 12 :
   environ 13 à 15 s par image sur le CPU du Pixel sans le patch (5 → 2 passes), environ 7 s avec le patch
   (1 passe). Non mesuré.
 - Build Android avec le backend **Vulkan** (même commit, API 33, CPU en repli) : `~/llama.cpp-android-vulkan`
-  sur la VM, en-têtes Khronos Vulkan-Headers v1.3.275 en local, en-têtes SPIR-V du NDK. Non testée sur le
-  téléphone.
+  sur la VM, en-têtes Khronos Vulkan-Headers v1.3.275 en local, en-têtes SPIR-V du NDK. Testée sur le
+  téléphone avec le patch en section 15.
 
 ## 14. Gemma 4 E2B en GGUF K-quant avec imatrix (03/12/2026)
 
@@ -489,3 +489,51 @@ et 10 utilisent 2 threads). Temps par image : `llama-mtmd-cli` recharge le modè
   safetensors local, et Gemma 4 fait partie des architectures dont l'encodeur d'image s'exporte
   (`--task=image_text_to_text --export_vision_encoder`), avec par défaut des poids int8 dynamiques. La
   conversion paraît donc possible. Elle demande d'installer `litert-torch-nightly` (non fait).
+
+## 15. Pixel 8 Pro : SmolVLM 512 px avec le patch 1 passe, CPU et GPU Vulkan (03/12/2026)
+
+Modèle : SmolVLM 512 px de la section 13, **Q4_K_M**, mmproj Q8_0, bundle `outputs/pixel_bundle_512` (les
+mêmes 50 images de val). Binaires Android compilés depuis `~/llama.cpp-onepass` (commit `5f83714` + patch
+de la section 13), CPU seul (`llama-server-onepass`) ou backend Vulkan (`llama-server-vulkan-onepass`, CPU en
+repli). Même protocole que la section 12 : serveur lancé par `adb shell`, requêtes depuis le PC Windows par
+`adb forward`, mode serveur, 4 threads, 1 requête de chauffe exclue, décodage glouton. Résultats bruts
+(`predictions.jsonl`, `run_info.json`) dans `outputs/pixel_bundle_512/results/phone/` (hors git).
+
+| Run (Pixel 8 Pro) | Exact | Latence médiane (p90) | Prompt + image | Génération | Débit génération |
+|---|---|---|---|---|---|
+| 1024 px, CPU (section 12, rappel) | 49/50 | 35,0 s (43,6 s) | 34,0 s (352 tokens) | 0,53 s | 59 tokens/s |
+| **512 px + patch, CPU** | **50/50** [92,9 ; 100] | **6,5 s** (13,7 s) | 6,0 s (86 tokens) | 0,32 s | 104 tokens/s |
+| **512 px + patch, Vulkan `-ngl 99`** (Mali-G715) | **50/50** [92,9 ; 100] | **4,3 s** (4,6 s) | 2,9 s (86 tokens) | 1,17 s | 26 tokens/s |
+| 512 px + patch, Vulkan, essai de 3 images | 3/3 | 4,5 s | 2,9 s | 1,25 s | 24 tokens/s |
+| Hybride : encodeur Vulkan, LLM CPU (`-ngl 0`) | 8/9 (arrêté) | 55 s | 23 s | 39 s | 0,8 tokens/s |
+| Hybride `-ngl 0 --no-host`, 3 images | 3/3 | 7,6 s | 5,7 s | 1,0 s | 35 tokens/s |
+| Hybride `-ngl 0 --no-host --no-op-offload`, 3 images | 3/3 | 10,4 s | 9,0 s | 1,3 s | 24 tokens/s |
+
+- **512 px + patch : 35 s → 4,3 s par image sur le téléphone (environ 8 fois plus rapide), 50/50 exacts**
+  sur CPU comme sur GPU. Les deux runs donnent exactement les mêmes 50 FEN que la VM avec le patch (section 13, Q4_K_M, run `20261203-130817`).
+- **Le GPU est bien utilisé** : avec `-lv 4` (`llama-mtmd-cli-vulkan-onepass` sur une image), le Mali-G715
+  est détecté, les 31 couches sur 31 du LLM et l'encodeur d'image (`mtmd_backends: using Vulkan0 backend`)
+  sont sur Vulkan0, environ 390 Mo de mémoire GPU.
+- **Le GPU encode l'image 2 fois plus vite que le CPU (2,9 s contre 6,0 s) mais génère 4 fois moins vite**
+  (26 contre 104 tokens/s). Il reste le plus rapide au total, et surtout le plus **stable** : 3,9 à 4,7 s par
+  image, contre 2,7 à 18,6 s sur le CPU (des générations du CPU tombent à 3 tokens/s, probablement
+  l'ordonnancement entre cœurs et le bridage des fréquences).
+- **Le mode hybride (encodeur sur le GPU, LLM sur le CPU) ne marche pas avec cette build.** Avec `-ngl 0`
+  seul, les poids du LLM sont dans un tampon hôte Vulkan et le CPU les lit très lentement : 0,8 token/s,
+  55 s par image ; le run a été arrêté à 9 images (une erreur sur l'image 4, une pièce de mauvaise couleur).
+  Avec `--no-host`, 7,6 s ; avec en plus `--no-op-offload`, 10,4 s : toujours plus lent que tout sur le GPU.
+  Ces essais de 3 images ont été faits en fin de séance, téléphone déjà chaud.
+- **Conditions** (mêmes réserves qu'en section 12) : téléphone branché sur l'USB du PC (« not charging »),
+  batterie 48 → 46 %, température batterie 36,5 → 39,1 °C, statut thermique Android 0 → 1 à la fin de
+  chaque run de 50 images. Températures CPU (HAL) 45-47 °C au début, 53-57 °C à la fin ; peau virtuelle
+  37 → 39-40 °C. Fréquences maximales autorisées à la fin du run CPU : big 1,9 GHz (au lieu de 2,9),
+  mid 1,4 GHz (au lieu de 2,4) ; à la fin du run Vulkan : big 1,2 GHz, mid 1,1 GHz. Écran maintenu allumé
+  par un appui virtuel sur la touche « réveil » toutes les 20 s (réglage « Rester activé » non modifié).
+- **Run écarté** (`20261203-181427_INVALID_vulkan_try3_answered_by_cpu_server`) : le premier essai Vulkan a
+  été servi par le serveur CPU du run précédent, resté en vie. Le pilote ne le reconnaissait pas, car son
+  nom de processus était `llama-server-onepass` et non `./llama-server...`. Le serveur Vulkan n'a pas pu
+  ouvrir le port (`couldn't bind`) et `/health` a répondu à sa place. Corrigé dans `phone_bench_adb.py` :
+  arrêt de tout processus `llama-server*`, run refusé si un serveur tourne encore ou si le port est déjà
+  pris. Les runs de la section 12 et le run CPU ci-dessus ont été vérifiés (pas de `couldn't bind`).
+- Pas encore mesuré : téléphone sur secteur ou sur batterie seule (hors USB du PC), autres nombres de threads,
+  Gemma 4 E2B sur le téléphone.
