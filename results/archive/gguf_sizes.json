@@ -1,4 +1,5 @@
 {
+ "outputs/gemma4-e2b-fen_20261109-0759/gguf/gemma4-e2b-fen0759-bf16.gguf": 9273528096,
  "outputs/gemma4-e2b-fen_20261109-0759/gguf/gemma4-e2b-fen0759-q4_k_m-imat-ple4.gguf": 2908085248,
  "outputs/gemma4-e2b-fen_20261109-0759/gguf/gemma4-e2b-fen0759-q4_k_m-imat.gguf": 4082490368,
  "outputs/gemma4-e2b-fen_20261109-0759/gguf/gemma4-e2b-fen0759-q5_k_m-imat.gguf": 4283079680,
