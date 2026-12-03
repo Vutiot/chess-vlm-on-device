@@ -1,0 +1,39 @@
+{
+ "started_utc": "20261203-082817",
+ "model": "smolvlm-fen512-q8_0.gguf",
+ "mmproj": "mmproj-smolvlm-fen512-q8_0.gguf",
+ "mode": "server",
+ "threads": 2,
+ "n": 50,
+ "label": "VM reference 512, VM CPU, 2 threads",
+ "bundle": {
+  "dataset": "Kaggle val",
+  "dataset_config": "configs/datasets/kaggle_val.yaml",
+  "n": 50,
+  "image_size": 512,
+  "prompt": "Give the FEN piece placement of this chess board.",
+  "max_new_tokens": 96,
+  "models": {
+   "q4_k_m": "smolvlm-fen512-q4_k_m.gguf",
+   "q8_0": "smolvlm-fen512-q8_0.gguf"
+  },
+  "mmproj": "mmproj-smolvlm-fen512-q8_0.gguf",
+  "llama_cpp_commit": "5f837145d86ecc62333f3b83835c64275fdaa90e",
+  "sha256": {
+   "smolvlm-fen512-q4_k_m.gguf": "2a452302c0899f483477d536e52721938edbcf55b32d3bea6acd24256148a75c",
+   "smolvlm-fen512-q8_0.gguf": "a3249122df03ca245a5b8278095faeab6b7d177eba4918b98885506a50bc670a",
+   "mmproj-smolvlm-fen512-q8_0.gguf": "52bcde4466a4adc5925b3b2b707f38cc77ab0b845d0f1f5bbfb2f861fcb9364f"
+  },
+  "train_run": "smolvlm-256m-fen512_20261203-0744 (longest_edge 512, no splitting)"
+ },
+ "device_before": {
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "machine": "x86_64"
+ },
+ "server_start_s": 0.669,
+ "device_after": {
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "machine": "x86_64"
+ },
+ "finished_utc": "20261203-083143"
+}

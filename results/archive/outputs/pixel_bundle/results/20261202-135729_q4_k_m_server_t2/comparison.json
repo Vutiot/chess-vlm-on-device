@@ -1,0 +1,105 @@
+{
+ "bundle": {
+  "dataset": "Kaggle val",
+  "dataset_config": "configs/datasets/kaggle_val.yaml",
+  "n": 50,
+  "image_size": 512,
+  "prompt": "Give the FEN piece placement of this chess board.",
+  "max_new_tokens": 96,
+  "models": {
+   "q4_k_m": "smolvlm-fen-q4_k_m.gguf",
+   "q8_0": "smolvlm-fen-q8_0.gguf"
+  },
+  "mmproj": "mmproj-smolvlm-fen-q8_0-1024.gguf",
+  "llama_cpp_commit": "5f837145d86ecc62333f3b83835c64275fdaa90e",
+  "sha256": {
+   "smolvlm-fen-q4_k_m.gguf": "c286e441576d91feb902021e42ee9f064d787c2f2147536f010ee9222c9d5d59",
+   "smolvlm-fen-q8_0.gguf": "da0b86ff31c1cc3dac8f396300181e82337cb77f5327dc4baa179c94046ba8f9",
+   "mmproj-smolvlm-fen-q8_0-1024.gguf": "40696d0db4a83bbe0f8c7a1bbdbc66fb518bd2ba8ce546be91e146f2339363e9"
+  }
+ },
+ "runs": [
+  {
+   "run": "20261202-140540_q8_0_server_t2",
+   "mode": "server",
+   "threads": 2,
+   "model": "smolvlm-fen-q8_0.gguf",
+   "label": "VM reference, Quadro VM CPU, 2 threads",
+   "device": "x86_64",
+   "server_start_s": 0.635,
+   "n": 50,
+   "exact": 0.98,
+   "exact_count": 49,
+   "exact_ci95": [
+    0.8950455641036219,
+    0.9964607407283539
+   ],
+   "squares": 0.98,
+   "valid": 0.98,
+   "truncated": 0,
+   "wall_ms": {
+    "median": 9778.8,
+    "p90": 9928.3,
+    "mean": 9789.27,
+    "n": 50
+   },
+   "prompt_ms": {
+    "median": 9322.852,
+    "p90": 9406.21,
+    "mean": 9327.426459999999,
+    "n": 50
+   },
+   "image_encode_ms": null,
+   "predicted_per_second": {
+    "median": 86.5811761849067,
+    "p90": 87.91731634977647,
+    "mean": 86.36081699442671,
+    "n": 50
+   }
+  },
+  {
+   "run": "20261202-135729_q4_k_m_server_t2",
+   "mode": "server",
+   "threads": 2,
+   "model": "smolvlm-fen-q4_k_m.gguf",
+   "label": "VM reference, Quadro VM CPU, 2 threads",
+   "device": "x86_64",
+   "server_start_s": 0.43,
+   "n": 50,
+   "exact": 0.98,
+   "exact_count": 49,
+   "exact_ci95": [
+    0.8950455641036219,
+    0.9964607407283539
+   ],
+   "squares": 0.98,
+   "valid": 0.98,
+   "truncated": 0,
+   "wall_ms": {
+    "median": 9781.349999999999,
+    "p90": 9898.5,
+    "mean": 9784.576,
+    "n": 50
+   },
+   "prompt_ms": {
+    "median": 9317.313,
+    "p90": 9395.506,
+    "mean": 9326.25176,
+    "n": 50
+   },
+   "image_encode_ms": null,
+   "predicted_per_second": {
+    "median": 85.52255479400799,
+    "p90": 86.90995189416716,
+    "mean": 84.74577143399627,
+    "n": 50
+   },
+   "vs_vm": {
+    "same_output": 50,
+    "right_on_phone_only": 0,
+    "right_on_vm_only": 0,
+    "mcnemar_p": 1.0
+   }
+  }
+ ]
+}
