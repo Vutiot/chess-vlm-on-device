@@ -575,3 +575,35 @@ Les chiffres derrière les graphes sont dans `results/plots/intermediate_summary
   couleur (`R`→`r`, `B`→`b`, `n`→`N`) et des pièces oubliées ou ajoutées (case vide).
 - Non disponible : précision des checkpoints intermédiaires des runs Kaggle 10k (500 pas). Ils n'ont jamais
   été évalués, et le checkpoint 625 est le modèle final, déjà évalué.
+
+### Mesure homogène à 4 threads (03/12/2026)
+
+`scripts/eval_quants_4threads.sh` réévalue sur val50, dans les mêmes conditions (CPU de la VM seule,
+4 threads, `scripts/eval_gguf.py`, donc `llama-mtmd-cli` qui recharge le modèle à chaque image), tous les
+GGUF de Gemma 0759 (y compris le **bf16**, jamais évalué avant) et de SmolVLM. Logs dans
+`results/archive/logs/lat4_*` (hors git). Le graphe `c_quant_tradeoff.png` utilise ces mesures ; seuls les
+runs Gemma 1447 et 1742 (Q4_0, Q8_0) restent à 2 threads (hachurés).
+
+| Modèle | GGUF | Taille avec mmproj | Exact | Cases | s/image (4 threads) |
+|---|---|---|---|---|---|
+| Gemma 4 E2B 0759 | **bf16** | 9,83 Go | **100 %** | 100 % | 12,0 |
+| Gemma 4 E2B 0759 | Q6_K imatrix | 5,05 Go | 100 % | 100 % | 10,2 |
+| Gemma 4 E2B 0759 | Q5_K_M imatrix | 4,84 Go | 96 % | 99,91 % | 10,1 |
+| Gemma 4 E2B 0759 | Q4_K_M imatrix | 4,64 Go | 98 % | 99,97 % | 10,6 |
+| Gemma 4 E2B 0759 | Q4_K_M imatrix ple4 | 3,47 Go | 98 % | 99,97 % | 10,5 |
+| SmolVLM 1024 px | Q4_K_M | 0,23 Go | 96 % | 97,97 % | 18,2 |
+| SmolVLM 1024 px | Q8_0 | 0,28 Go | 94 % | 94,0 % | 18,1 |
+| SmolVLM 512 px | Q4_K_M | 0,23 Go | 98 % | 99,97 % | 2,7 |
+| SmolVLM 512 px | Q8_0 | 0,28 Go | 98 % | 99,97 % | 2,7 |
+| SmolVLM 512 px, patch 1 passe | Q4_K_M | 0,23 Go | **100 %** | 100 % | **1,7** |
+| SmolVLM 512 px, patch 1 passe | Q8_0 | 0,28 Go | **100 %** | 100 % | **1,7** |
+
+- **Le bf16 de Gemma 0759 fait 100 %** : les quants imatrix perdent au plus 1 ou 2 images sur 50, écart que
+  n = 50 ne permet pas de distinguer (IC qui se chevauchent).
+- **À 4 threads, la quantification change peu la latence de Gemma** (10 à 12 s) : avec `llama-mtmd-cli`, le
+  temps est dominé par le chargement du modèle et lencodeur dimage, pas par la taille des poids du LLM.
+- **SmolVLM 1024 px : 18 s à 4 threads contre 36 s à 2 threads** (sections 3 et 10). SmolVLM 1024 px a 1 et
+  2 réponses tronquées (Q4_K_M, Q8_0), qui expliquent une partie des 94-96 %. 512 px avec le patch reste le
+  plus rapide, environ 10 fois plus rapide que 1024 px.
+- La matrice de confusion GGUF de `d_confusion_gemma0759.png` utilise la réévaluation Q4_K_M à 4 threads
+  (même résultat : 1 case fausse sur 3 200).
