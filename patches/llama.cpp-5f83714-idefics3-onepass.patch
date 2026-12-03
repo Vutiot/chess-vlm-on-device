@@ -1,0 +1,53 @@
+From cbdc86b7c9d263117ca001060bf6676eae1fbee0 Mon Sep 17 00:00:00 2001
+From: alexpcn7 <263234618+alexpcn7@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 12:48:38 +0000
+Subject: [PATCH] mtmd idefics3: no duplicate tile when the image fits in one
+ tile (match transformers)
+
+---
+ tools/mtmd/mtmd-image.cpp | 9 +++++++++
+ tools/mtmd/mtmd.cpp       | 8 +++++++-
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/tools/mtmd/mtmd-image.cpp b/tools/mtmd/mtmd-image.cpp
+index c69930f..68883b7 100644
+--- a/tools/mtmd/mtmd-image.cpp
++++ b/tools/mtmd/mtmd-image.cpp
+@@ -1260,6 +1260,15 @@ mtmd_image_preproc_out mtmd_image_preprocessor_idefics3::preprocess(const mtmd_i
+         mtmd_image_u8 overview;
+         img_tool::resize(refined_img, overview, {tile_size, tile_size}, hparams.image_resize_algo, PAD_NONE);
+ 
++        // Same as transformers Idefics3ImageProcessor: an image that fits in one tile is not split,
++        // only the global image is encoded (one encoder pass, no duplicate tile).
++        if (grid_x == 1 && grid_y == 1) {
++            LOG_DBG("%s: image fits in one tile: overview only\n", __func__);
++            mtmd_image_preproc_out output;
++            output.append_overview(hparams, overview, true);
++            return output;
++        }
++
+         std::vector<mtmd_image_u8> slices;
+         for (int y = 0; y < grid_y; y++) {
+             for (int x = 0; x < grid_x; x++) {
+diff --git a/tools/mtmd/mtmd.cpp b/tools/mtmd/mtmd.cpp
+index 511e01f..e54cc5a 100644
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -2068,7 +2068,13 @@ struct mtmd_tokenizer {
+ 
+                 // add overview image (last)
+                 if (!ctx->ov_img_first) {
+-                    add_text(ctx->tok_ov_img_start);
++                    if (chunks.empty() && ctx->proj_type_v() == PROJECTOR_TYPE_IDEFICS3) {
++                        // single image (no tiles): transformers writes <fake_token_around_image><global-img>
++                        // without the blank line that separates the global image from the tiles
++                        add_text(std::vector<llama_token>(ctx->tok_ov_img_start.begin() + 1, ctx->tok_ov_img_start.end()));
++                    } else {
++                        add_text(ctx->tok_ov_img_start);
++                    }
+                     cur.entries.emplace_back(std::move(ov_chunk));
+                     add_text(ctx->tok_ov_img_end);
+                 }
+-- 
+2.43.0
+

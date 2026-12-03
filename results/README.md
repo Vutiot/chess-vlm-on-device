@@ -368,3 +368,124 @@ et 5 ; c'est la dernière epoch qui est gardée, sans sélection sur les jeux de
 - **Aucune vraie photo n'a été testée** : ces chiffres ne disent rien du cas réel (photo d'un échiquier ou
   d'un livre). Voir `docs/annotation_guide.md` et la section 9.
 
+
+## 12. Pixel 8 Pro : SmolVLM 1024 px sur le CPU du téléphone (03/12/2026)
+
+Bundle `outputs/pixel_bundle` (les 50 images de val des sections 3 et 10, GGUF Q4_K_M et Q8_0, mmproj
+Q8_0 à 1024 px). llama.cpp au même commit que la VM (`5f83714`), compilé avec le NDK r27c pour arm64
+(`armv8.2-a+dotprod+i8mm+fp16`), CPU seulement. Le téléphone n'a pas Termux/Python utilisable : le serveur
+est lancé sur le téléphone par `adb shell` (`/data/local/tmp/i2f`) et les requêtes partent du PC Windows par
+`adb forward` (pilote `phone_bench_adb.py`, même format de sortie que `phone_bench.py`). Mode serveur,
+4 threads, 1 requête de chauffe exclue. Comparaison avec `scripts/pixel/compare_phone_vm.py`, résultats
+dans `outputs/pixel_bundle/results/phone/` (hors git).
+
+| Run | Exact [IC 95 %] | Latence médiane (p90) | Prompt + image | Génération | Démarrage |
+|---|---|---|---|---|---|
+| VM, Q4_K_M, 2 threads | 49/50 [89,5 ; 99,6] | 9,8 s (9,9 s) | 9,3 s | 86 tokens/s | 0,4 s |
+| **Pixel 8 Pro, Q4_K_M, 4 threads** | 49/50 [89,5 ; 99,6] | **35,0 s (43,6 s)** | 34,0 s | 59 tokens/s | 0,7 s |
+| VM, Q8_0, 2 threads | 49/50 [89,5 ; 99,6] | 9,8 s (9,9 s) | 9,3 s | 87 tokens/s | 0,6 s |
+| **Pixel 8 Pro, Q8_0, 4 threads** | 49/50 [89,5 ; 99,6] | **34,2 s (42,5 s)** | 32,8 s | 72 tokens/s | 1,4 s |
+
+- **Même sortie que la VM sur les 50 images**, pour les deux quantisations (McNemar p = 1).
+- **Le temps est presque entièrement dans l'encodage de l'image** (5 passes de SigLIP par image, voir
+  section 13) ; la génération prend environ 0,5 s.
+- **Conditions défavorables, non représentatives d'un usage optimal** : téléphone branché sur l'USB du PC
+  (batterie « not charging », 46 → 43 %), fréquences plafonnées (cœurs big 1,6 à 2,1 GHz pour 2,9 GHz au
+  maximum, mid 1,3 à 1,6 GHz pour 2,4), peau 39 → 41 °C, RAM presque pleine. Écran maintenu allumé.
+- Pas encore mesuré : GPU (une build Vulkan existe, voir section 13), autres nombres de threads.
+
+## 13. SmolVLM à 512 px sans découpage (03/12/2026)
+
+But : réduire le coût de l'encodeur d'image sur le téléphone. `configs/smolvlm_256m_512.yaml` est une copie
+de `configs/smolvlm_256m.yaml` avec `longest_edge: 512`, `do_image_splitting: false` et un autre
+`run_name` ; tout le reste est identique (mêmes 10 000 images Kaggle, LoRA r64, LR, 1 epoch, graine).
+Sous HF, l'image n'est plus découpée : **1 image de 64 tokens au lieu de 5 images (4 tuiles + 1 vue
+globale) et 320 tokens** ; prompt de 76 tokens au lieu de 342. Run `smolvlm-256m-fen512_20261203-0744` :
+11 min d'entraînement, 1,2 Go de VRAM au maximum.
+
+| Modèle | Évaluation | Exact | Cases | Temps |
+|---|---|---|---|---|
+| 1024 px (`..._20261109-0943`) | HF, val n = 500 | 99,4 % | 99,60 % | 2,6 s/image (GPU) |
+| **512 px** | HF, val n = 500 | **99,4 %** | 99,60 % | 2,4 s/image (GPU) |
+| 1024 px, Q8_0 | GGUF, val n = 50 (section 10) | 98 % | 98,0 % | serveur VM : 9,8 s |
+| **512 px, Q8_0** | GGUF, val n = 50 | **98 %** [89,5 ; 99,6] | 99,97 % | **serveur VM : 4,1 s** (p90 4,2 s) |
+| **512 px, Q4_K_M** | GGUF, val n = 50 | **98 %** [89,5 ; 99,6] | 99,97 % | **serveur VM : 4,1 s** (p90 4,3 s) |
+| **512 px, Q8_0, patch 1 passe** | GGUF, val n = 50 | **100 %** [92,9 ; 100] | 100 % | **serveur VM : 2,2 s** (p90 2,3 s) |
+| **512 px, Q4_K_M, patch 1 passe** | GGUF, val n = 50 | **100 %** [92,9 ; 100] | 100 % | **serveur VM : 2,2 s** (p90 2,3 s) |
+
+Serveur VM : `phone_bench.py` sur `outputs/pixel_bundle_512` (mêmes 50 images que `outputs/pixel_bundle`),
+CPU de la VM, 2 threads, mode serveur.
+
+- **Même précision, environ 2,4 fois plus rapide sur la VM.** Sous HF, 494 prédictions sur 500 sont
+  identiques à celles du modèle 1024 px ; chacun fait 3 erreurs, jamais sur les mêmes images.
+- **Écart HF / llama.cpp à connaître :** pour ce type de projecteur (Idefics3), llama.cpp ajoute toujours
+  une vue globale aux tuiles, même quand l'image tient dans une seule tuile. Le mmproj (`preproc_image_size
+  = 512`) produit donc **2 passes d'encodeur et 128 tokens d'image** (prompt de 153 tokens), alors que le
+  modèle a été entraîné avec une seule image de 64 tokens. La précision n'en souffre pas sur ces 50 images,
+  mais la moitié de l'encodage est redondante.
+- **Patch « 1 passe »** : `patches/llama.cpp-5f83714-idefics3-onepass.patch` (16 lignes ajoutées, sur le commit
+  `5f83714`). Quand l'image tient dans une seule tuile, llama.cpp n'encode plus que l'image globale, avec
+  les mêmes tokens que transformers (`<fake_token_around_image><global-img>` + 64 tokens d'image, sans la
+  ligne vide qui sépare d'habitude les tuiles de la vue globale). Les images plus grandes que la tuile ne
+  changent pas. Copie patchée sur la VM : `~/llama.cpp-onepass` (les builds existants ne sont pas
+  touchés). Résultat : **1 passe d'encodeur, prompt de 86 tokens au lieu de 153, 2,2 s par image sur la
+  VM au lieu de 4,1 s**, et 50/50 exacts au lieu de 49/50. Ce gain de 1 image n'est pas significatif
+  (IC qui se chevauchent), mais le format est désormais celui de l'entraînement.
+- Binaires Android avec le patch (CPU, et Vulkan) : `~/llama.cpp-onepass/stripped/` sur la VM. Non testés
+  sur le téléphone.
+- Taille : LLM 125 Mo (Q4_K_M) ou 175 Mo (Q8_0), mmproj Q8_0 104 Mo.
+- Téléphone : non mesuré (téléphone indisponible). Le bundle `outputs/pixel_bundle_512` est prêt, avec
+  `SHA256SUMS`. Estimation par le nombre de passes d'encodeur, dans les conditions de la section 12 :
+  environ 13 à 15 s par image sur le CPU du Pixel sans le patch (5 → 2 passes), environ 7 s avec le patch
+  (1 passe). Non mesuré.
+- Build Android avec le backend **Vulkan** (même commit, API 33, CPU en repli) : `~/llama.cpp-android-vulkan`
+  sur la VM, en-têtes Khronos Vulkan-Headers v1.3.275 en local, en-têtes SPIR-V du NDK. Non testée sur le
+  téléphone.
+
+## 14. Gemma 4 E2B en GGUF K-quant avec imatrix (03/12/2026)
+
+Modèle : **`gemma4-e2b-fen_20261109-0759`**, le run de la section 1 (97,7 % sur le test Kaggle,
+n = 1 000). LoRA fusionnée à la main (`scripts/merge_lora_manual.py`, 319 paires), conversion bf16 puis
+`llama-quantize` avec une **imatrix**. Les embeddings de tokens et la sortie restent en Q8_0.
+
+**Limite de l'imatrix :** `llama-imatrix` ne lit que du texte à ce commit. Elle a été calculée sur
+**100 exemples d'entraînement** (jamais val ni test), au format du template de chat (prompt + FEN cible),
+**sans les tokens d'image**. Les activations des tokens d'image n'y sont donc pas représentées.
+
+Évaluation : `scripts/eval_gguf.py`, **val Kaggle n = 50** (mêmes images que les sections 3 et 10),
+mmproj Q8_0, `--image-min-tokens 256 --image-max-tokens 256`, CPU de la VM, **4 threads** (les sections 3
+et 10 utilisent 2 threads). Temps par image : `llama-mtmd-cli` recharge le modèle à chaque image.
+
+| Quant | Taille LLM | Taille avec mmproj Q8_0 | Exact [IC 95 %] | Cases | Temps/image |
+|---|---|---|---|---|---|
+| Q4_0, sans imatrix (run 1447, section 3) | 3,35 Go | 3,91 Go | 62 % [48,2 ; 74,1] | 82,7 % | ~16 s (2 threads) |
+| Q8_0 (run 1447, section 3) | 4,95 Go | 5,50 Go | 98 % [89,5 ; 99,6] | 99,97 % | — |
+| **Q4_K_M + imatrix** | 4,08 Go | 4,64 Go | **98 %** [89,5 ; 99,6] | 99,97 % | 10,8 s |
+| Q5_K_M + imatrix | 4,28 Go | 4,84 Go | 96 % [86,5 ; 98,9] | 99,91 % | 9,7 s |
+| Q6_K + imatrix | 4,50 Go | 5,05 Go | 100 % [92,9 ; 100] | 100 % | 9,8 s |
+| **Q4_K_M + imatrix, embeddings par couche en Q4_K** | **2,91 Go** | **3,47 Go** | **98 %** [89,5 ; 99,6] | 99,97 % | 10,5 s |
+
+- **Avec l'imatrix (et des embeddings en Q8_0), Gemma en 4 bits garde sa précision** : 98 % contre 62 %
+  pour l'ancien Q4_0. Les écarts entre 96, 98 et 100 % ne représentent que 1 ou 2 images : **n = 50 ne
+  permet pas de classer les trois K-quants**. Les deux changements (imatrix, embeddings en Q8_0) ont été
+  faits ensemble : leur effet respectif n'est pas isolé.
+- **La taille est dominée par les embeddings par couche** (`per_layer_token_embd`, 8 960 × 262 144) :
+  2,5 Go en Q8_0 à eux seuls. C'est pourquoi Q4_K_M dépasse 4 Go. **Les passer en Q4_K ramène le
+  modèle à 2,91 Go (3,47 Go avec le mmproj) sans perte mesurable sur ces 50 images** (98 %, mêmes cases).
+  C'est le candidat pour le téléphone. Les embeddings de tokens et la sortie restent en Q8_0.
+- **Coût de l'image** : 256 tokens d'image, **1 seule passe d'encodeur**, environ 4,4 s d'encodage sur la VM
+  (4 threads) pour une image.
+- Pas encore mesuré : le téléphone ; le mode serveur sur la VM.
+
+### LiteRT-LM : faisabilité (sans installation)
+
+- **La LoRA du run 0759 modifie la tour vision** : 114 des 319 paires LoRA sont côté vision (couches de
+  l'encodeur `vision_tower.encoder.layers.*`, `vision_tower.patch_embedder.input_proj`,
+  `embed_vision.embedding_projection`). Il faut donc exporter **notre** encodeur, pas réutiliser celui du
+  modèle publié par Google.
+- Le modèle fusionné (`merged_bf16`, 9,6 Go, hors git) est un `Gemma4ForConditionalGeneration` standard au
+  format safetensors HF.
+- D'après la documentation Google (non vérifié en pratique), `litert-torch export_hf` accepte un dossier
+  safetensors local, et Gemma 4 fait partie des architectures dont l'encodeur d'image s'exporte
+  (`--task=image_text_to_text --export_vision_encoder`), avec par défaut des poids int8 dynamiques. La
+  conversion paraît donc possible. Elle demande d'installer `litert-torch-nightly` (non fait).
