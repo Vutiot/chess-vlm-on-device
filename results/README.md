@@ -538,55 +538,42 @@ repli). Même protocole que la section 12 : serveur lancé par `adb shell`, requ
 - Pas encore mesuré : téléphone sur secteur ou sur batterie seule (hors USB du PC), autres nombres de threads,
   Gemma 4 E2B sur le téléphone.
 
-## 16. Graphes des résultats intermédiaires (03/12/2026)
+## 16. Graphes : apprentissage, checkpoints, quantification, erreurs (03/12/2026)
 
-Avant tout nettoyage de `outputs/` (154 Go), les petits fichiers utiles ont été copiés dans
-**`results/archive/`** en gardant l'arborescence (`outputs/<run>/...` et `logs/...`), sans aucun poids :
-`trainer_state.json` de chaque checkpoint, `*_preds.jsonl`, `*metrics*.json`, logs d'évaluation GGUF
-(`gguf_*val50.{log,jsonl}`), runs du banc Pixel (`pixel_bundle*/results`, `bundle_info.json`,
-`manifest.jsonl`). Soit 205 fichiers, 6,9 Mo. Les tailles des GGUF sont mises en cache dans
-`results/archive/gguf_sizes.json`. Les graphes peuvent donc être refaits sans les poids. Les `*.jsonl` et
-`*.log` de l'archive contiennent des chemins locaux et restent hors git (même règle que
-`results/eval/*/predictions.jsonl`). Les `trainer_state.json`, métriques et `run_info.json` sont versionnés.
-
-Script : `scripts/plot_intermediate.py` (CPU, quelques secondes), qui écrit dans `results/plots/` :
+`scripts/plot_intermediate.py` (CPU, quelques secondes) produit quatre graphes dans `results/plots/`, à
+partir des seuls fichiers légers des runs (`trainer_state.json`, prédictions, logs d'évaluation), sans les
+poids. Les chiffres sont repris dans `results/plots/intermediate_summary.json`.
 
 | Graphe | Contenu |
 |---|---|
-| `a_loss_curves.png` | loss d'entraînement (moyenne glissante sur 5 logs) et loss d'évaluation de tous les runs |
-| `b_accuracy_by_checkpoint.png` | exact match par checkpoint : SmolVLM paulprt (run d'early stopping, 9 checkpoints) et Gemma paulprt |
-| `c_quant_tradeoff.png` | val50 : exact match, taille du GGUF et latence, par quantification, sur la VM et sur le Pixel 8 Pro |
-| `d_confusion_gemma0759.png` | matrice de confusion par case de Gemma 0759 : GGUF Q4_K_M imatrix (val50) et HF (test Kaggle n = 1 000) |
+| `a_loss_curves.png` | loss d'entraînement (moyenne glissante) et d'évaluation de tous les runs |
+| `b_accuracy_by_checkpoint.png` | exact match par checkpoint (SmolVLM avec early stopping, Gemma), sur paulprt |
+| `c_quant_tradeoff.png` | exact match, taille et latence par quantification, VM et Pixel 8 Pro, val50 |
+| `d_confusion_gemma0759.png` | confusions par case de Gemma 0759 : GGUF Q4_K_M imatrix (val50), HF (test Kaggle, n = 1 000) |
 
-Les chiffres derrière les graphes sont dans `results/plots/intermediate_summary.json`.
+- **Apprentissage** : les runs Kaggle 10k finissent entre 1 et 4·10⁻³ de loss en 625 pas, sauf
+  `gemma4-e2b-qat-fen-hf_20261121-0053` (environ 3·10⁻²). La loss d'évaluation suit la loss d'entraînement
+  (pas de sur-apprentissage sur 1 epoch). Le full fine-tune de SmolVLM descend plus bas que les LoRA (eval
+  8,4·10⁻⁴ contre environ 2·10⁻³).
+- **Checkpoints (paulprt)** : SmolVLM passe de 16 % à 99,5 % sur val (n = 200) entre 300 et 2 700 pas, mais
+  aucun checkpoint ne dépasse 27 % sur les 15 vraies photos (Gemma : 7 à 13 %). La précision sur val ne
+  prédit pas le passage aux vraies photos.
+- **Quantification** : les K-quants avec imatrix de Gemma 0759 restent entre 96 et 100 %, contre 62 % (0 % pour
+  QAT) en Q4_0 sans imatrix. Le Q4_K_M « ple4 » (3,47 Go avec mmproj) est le plus petit sans perte mesurée.
+- **Erreurs (Gemma 0759)** : en GGUF Q4_K_M, 1 case fausse sur 3 200 sur val50 (une dame lue comme cavalier).
+  En HF sur le test Kaggle, 37 cases fausses sur 63 936 : 21 pièces oubliées ou ajoutées, 11 erreurs de
+  couleur, 5 erreurs de type de pièce.
 
-- **Courbes de loss** : tous les runs Kaggle 10k convergent vers environ 2-3e-3 en 625 pas, sauf
-  `gemma4-e2b-qat-fen-hf_20261121-0053`, qui plafonne vers 3e-2. Les loss d'évaluation (runs du 20-21/11)
-  suivent les loss d'entraînement, sans signe de sur-apprentissage sur 1 epoch. SmolVLM HF full fine-tune
-  (`hf-full`) descend plus bas que les LoRA (eval 8,4e-4 contre environ 2e-3).
-- **Par checkpoint (paulprt)** : sur val (n = 200), SmolVLM passe de 16 % à 300 pas à 99,5 % à 2 700 pas, avec
-  un creux à 1 500 pas (87 %). **Sur les 15 vraies photos, aucun checkpoint ne dépasse 27 %** (1 200 pas), et
-  Gemma paulprt reste entre 7 et 13 % : la précision sur val ne dit rien du passage aux vraies photos.
-- **Quantification** : les quants K avec imatrix de Gemma 0759 restent à 96-100 %, contre 62 % (et 0 % pour
-  QAT) en Q4_0 sans imatrix. La version « ple4 » (3,47 Go avec mmproj) est la plus petite sans perte mesurée.
-  Côté SmolVLM, 512 px + patch « 1 passe » est le plus rapide sur la VM comme sur le téléphone.
-- **Confusions (Gemma 0759)** : en GGUF Q4_K_M sur val50, 1 case fausse sur 3 200 (une dame blanche lue
-  comme cavalier blanc). En HF sur le test Kaggle, 37 cases fausses sur 63 936, surtout des confusions de
-  couleur (`R`→`r`, `B`→`b`, `n`→`N`) et des pièces oubliées ou ajoutées (case vide).
-- Non disponible : précision des checkpoints intermédiaires des runs Kaggle 10k (500 pas). Ils n'ont jamais
-  été évalués, et le checkpoint 625 est le modèle final, déjà évalué.
+### Mesure homogène à 4 threads
 
-### Mesure homogène à 4 threads (03/12/2026)
+`scripts/eval_quants_4threads.sh` réévalue sur val50 tous les GGUF de Gemma 0759 (bf16 compris) et de
+SmolVLM dans les mêmes conditions : CPU de la VM, 4 threads, `scripts/eval_gguf.py` (`llama-mtmd-cli`, qui
+recharge le modèle à chaque image). Seuls les Q4_0 et Q8_0 des runs Gemma 1447 et 1742 restent mesurés à
+2 threads (hachurés dans le graphe c).
 
-`scripts/eval_quants_4threads.sh` réévalue sur val50, dans les mêmes conditions (CPU de la VM seule,
-4 threads, `scripts/eval_gguf.py`, donc `llama-mtmd-cli` qui recharge le modèle à chaque image), tous les
-GGUF de Gemma 0759 (y compris le **bf16**, jamais évalué avant) et de SmolVLM. Logs dans
-`results/archive/logs/lat4_*` (hors git). Le graphe `c_quant_tradeoff.png` utilise ces mesures ; seuls les
-runs Gemma 1447 et 1742 (Q4_0, Q8_0) restent à 2 threads (hachurés).
-
-| Modèle | GGUF | Taille avec mmproj | Exact | Cases | s/image (4 threads) |
+| Modèle | GGUF | Taille avec mmproj | Exact | Cases | s/image |
 |---|---|---|---|---|---|
-| Gemma 4 E2B 0759 | **bf16** | 9,83 Go | **100 %** | 100 % | 12,0 |
+| Gemma 4 E2B 0759 | bf16 | 9,83 Go | **100 %** | 100 % | 12,0 |
 | Gemma 4 E2B 0759 | Q6_K imatrix | 5,05 Go | 100 % | 100 % | 10,2 |
 | Gemma 4 E2B 0759 | Q5_K_M imatrix | 4,84 Go | 96 % | 99,91 % | 10,1 |
 | Gemma 4 E2B 0759 | Q4_K_M imatrix | 4,64 Go | 98 % | 99,97 % | 10,6 |
@@ -598,12 +585,27 @@ runs Gemma 1447 et 1742 (Q4_0, Q8_0) restent à 2 threads (hachurés).
 | SmolVLM 512 px, patch 1 passe | Q4_K_M | 0,23 Go | **100 %** | 100 % | **1,7** |
 | SmolVLM 512 px, patch 1 passe | Q8_0 | 0,28 Go | **100 %** | 100 % | **1,7** |
 
-- **Le bf16 de Gemma 0759 fait 100 %** : les quants imatrix perdent au plus 1 ou 2 images sur 50, écart que
-  n = 50 ne permet pas de distinguer (IC qui se chevauchent).
-- **À 4 threads, la quantification change peu la latence de Gemma** (10 à 12 s) : avec `llama-mtmd-cli`, le
-  temps est dominé par le chargement du modèle et lencodeur dimage, pas par la taille des poids du LLM.
-- **SmolVLM 1024 px : 18 s à 4 threads contre 36 s à 2 threads** (sections 3 et 10). SmolVLM 1024 px a 1 et
-  2 réponses tronquées (Q4_K_M, Q8_0), qui expliquent une partie des 94-96 %. 512 px avec le patch reste le
-  plus rapide, environ 10 fois plus rapide que 1024 px.
-- La matrice de confusion GGUF de `d_confusion_gemma0759.png` utilise la réévaluation Q4_K_M à 4 threads
-  (même résultat : 1 case fausse sur 3 200).
+- Le bf16 fait 100 % : les quants imatrix perdent au plus 1 ou 2 images sur 50, écart non significatif à
+  n = 50.
+- La quantification change peu la latence de Gemma (10 à 12 s) : le temps est dominé par le chargement du
+  modèle et l'encodeur d'image.
+- SmolVLM 1024 px a 1 et 2 réponses tronquées (Q4_K_M, Q8_0), qui expliquent une partie des 94-96 %.
+
+## 17. Constats
+
+- **SmolVLM à 512 px sans découpage divise par 3,5 le temps d'entraînement à précision égale** : environ
+  11 min pour 625 pas contre 36 à 40 min à 1024 px, pour 99,4 % d'exact match dans les deux cas (val n = 500).
+  Les plateaux font 400 × 400 px : la résolution d'entrée doit suivre celle des données, et se tester tôt. Sur
+  les cinq runs SmolVLM à 1024 px, cela représente environ 3 h de GPU (`results/training_times.json`).
+- **Un patch de 16 lignes dans llama.cpp aligne l'inférence sur l'entraînement**
+  (`patches/llama.cpp-5f83714-idefics3-onepass.patch`). Quand l'image tient dans une tuile, llama.cpp
+  l'encodait deux fois (tuile + vue d'ensemble). Avec le patch : 1 passage d'encodeur au lieu de 2, prompt de
+  86 tokens au lieu de 153, **1,7 s au lieu de 2,7 s par image sur la VM, et 4,3 s sur le GPU du Pixel 8 Pro**
+  (6,5 s sur son CPU), contre 35 s pour le modèle 1024 px.
+- **Gemma 4 E2B concentre l'essentiel du temps GPU** : environ 1 h 40 par run de 625 pas (0759), jusqu'à
+  près de 12 h pour paulprt, contre 11 à 60 min pour SmolVLM. Son image coûte 256 tokens quelle que soit la
+  résolution. **Piste suivante : réduire ce budget (70 ou 140 tokens)**, ce qui accélérerait entraînement et
+  inférence, notamment sur téléphone où l'encodeur domine. Non testé.
+- **Choix pour le téléphone** : SmolVLM 512 px + patch, Q4_K_M (0,23 Go), sur GPU Vulkan : 100 % sur val50,
+  4,3 s par image, latence stable. Pour Gemma, le Q4_K_M imatrix ple4 (3,47 Go) est le candidat, pas encore
+  mesuré sur le téléphone.

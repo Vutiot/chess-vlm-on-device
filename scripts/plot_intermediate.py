@@ -9,7 +9,7 @@ Reads only small files: trainer_state.json of each checkpoint, *_preds.jsonl, ev
   c_quant_tradeoff.png       val50 exact vs file size vs latency per GGUF, VM CPU and Pixel 8 Pro
   d_confusion_gemma0759.png  square-level confusion of Gemma 0759 (GGUF Q4_K_M imatrix val50, HF test)
 and results/plots/intermediate_summary.json with the numbers behind the graphs.
-GGUF file sizes are read from outputs/ when the files exist and cached in results/archive/gguf_sizes.json,
+GGUF file sizes are read from outputs/ when the files exist and cached in results/archive/gguf_sizes.json (local, gitignored),
 so the graphs can be redrawn after the GGUF files are deleted.
 """
 from __future__ import annotations

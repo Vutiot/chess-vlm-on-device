@@ -1,0 +1,138 @@
+{
+ "measured": "2026-12-03, Quadro RTX 5000 (16 GB), 10 000 Kaggle training images, 1 epoch = 625 steps (batch 8 x grad accum 2 for SmolVLM; see configs/), unless stated",
+ "method": "train_runtime_s: the train_runtime that the Trainer prints at the end, read from the training log in logs/ (gitignored; the log was matched to the run by date and by the checkpoint timing). steps_500_to_625_s: modification time of checkpoint-625/trainer_state.json minus that of checkpoint-500, i.e. the last 125 steps (includes checkpoint saving and, for runs with eval, evaluation); estimate_625_steps_s = 5 x that. Both agree within 5 % where both exist.",
+ "runs": [
+  {
+   "run": "smolvlm-256m-fen_20261109-0943",
+   "model": "SmolVLM-256M",
+   "image": "1024 px (4 tiles + global, 320 image tokens)",
+   "method": "Unsloth LoRA",
+   "steps": 625,
+   "train_runtime_s": 2419.0,
+   "train_log": "logs/run10k_smolvlm_256m.log",
+   "steps_500_to_625_s": 466,
+   "estimate_625_steps_s": 2330
+  },
+  {
+   "run": "smolvlm-256m-fen_20261120-1351",
+   "model": "SmolVLM-256M",
+   "image": "1024 px",
+   "method": "Unsloth LoRA, eval every 25 steps",
+   "steps": 625,
+   "train_runtime_s": 2160.0,
+   "train_log": "logs/run10k_eval_smolvlm_256m.log",
+   "steps_500_to_625_s": 425,
+   "estimate_625_steps_s": 2125
+  },
+  {
+   "run": "smolvlm-256m-fen-hf_20261120-2029",
+   "model": "SmolVLM-256M",
+   "image": "1024 px",
+   "method": "HF LoRA",
+   "steps": 625,
+   "train_runtime_s": 3688.0,
+   "train_log": "logs/hf_lora_smolvlm_256m.log",
+   "steps_500_to_625_s": 734,
+   "estimate_625_steps_s": 3670
+  },
+  {
+   "run": "smolvlm-256m-fen-hf_20261120-2235",
+   "model": "SmolVLM-256M",
+   "image": "1024 px",
+   "method": "HF LoRA",
+   "steps": 625,
+   "train_runtime_s": 3677.0,
+   "train_log": "logs/hf_lora_smolvlm_256m_clean.log",
+   "steps_500_to_625_s": 727,
+   "estimate_625_steps_s": 3635
+  },
+  {
+   "run": "smolvlm-256m-fen-hf-full_20261120-2146",
+   "model": "SmolVLM-256M",
+   "image": "1024 px",
+   "method": "HF full fine-tune",
+   "steps": 625,
+   "train_runtime_s": 2336.0,
+   "train_log": "logs/hf_full_smolvlm_256m.log",
+   "steps_500_to_625_s": 462,
+   "estimate_625_steps_s": 2310
+  },
+  {
+   "run": "smolvlm-256m-fen512_20261203-0744",
+   "model": "SmolVLM-256M",
+   "image": "512 px, no splitting (64 image tokens)",
+   "method": "Unsloth LoRA",
+   "steps": 625,
+   "train_runtime_s": 659.6,
+   "train_log": "logs/train_smolvlm_256m_512_20261203-0744.log",
+   "steps_500_to_625_s": 122,
+   "estimate_625_steps_s": 610
+  },
+  {
+   "run": "gemma4-e2b-fen_20261109-0759",
+   "model": "Gemma 4 E2B",
+   "image": "256 image tokens",
+   "method": "Unsloth QLoRA",
+   "steps": 625,
+   "train_runtime_s": 6097.0,
+   "train_log": "logs/run10k_gemma4_e2b.log",
+   "steps_500_to_625_s": 1221,
+   "estimate_625_steps_s": 6105
+  },
+  {
+   "run": "gemma4-e2b-fen_20261120-1447",
+   "model": "Gemma 4 E2B",
+   "image": "256 image tokens",
+   "method": "Unsloth QLoRA, eval every 25 steps",
+   "steps": 625,
+   "train_runtime_s": 6873.0,
+   "train_log": "logs/run10k_eval_gemma4_e2b.log",
+   "steps_500_to_625_s": 1363,
+   "estimate_625_steps_s": 6815
+  },
+  {
+   "run": "gemma4-e2b-qat-fen_20261120-1742",
+   "model": "Gemma 4 E2B QAT",
+   "image": "256 image tokens",
+   "method": "Unsloth QLoRA, eval every 25 steps",
+   "steps": 625,
+   "train_runtime_s": 7778.0,
+   "train_log": "logs/run10k_eval_gemma4_e2b_qat.log",
+   "steps_500_to_625_s": 1494,
+   "estimate_625_steps_s": 7470
+  },
+  {
+   "run": "gemma4-e2b-qat-fen-hf_20261121-0053",
+   "model": "Gemma 4 E2B QAT",
+   "image": "256 image tokens",
+   "method": "HF QLoRA",
+   "steps": 625,
+   "train_runtime_s": 13220.0,
+   "train_log": "logs/hf_qlora_gemma4_e2b.log",
+   "steps_500_to_625_s": 2622,
+   "estimate_625_steps_s": 13110
+  },
+  {
+   "run": "gemma4-e2b-qat-fen-hf6_20261121-0714",
+   "model": "Gemma 4 E2B QAT",
+   "image": "256 image tokens",
+   "method": "HF partial fine-tune",
+   "steps": 625,
+   "train_runtime_s": null,
+   "train_log": null,
+   "steps_500_to_625_s": 7810,
+   "estimate_625_steps_s": 39050
+  },
+  {
+   "run": "gemma4-e2b-fen-paulprt_20261109-1425",
+   "model": "Gemma 4 E2B",
+   "image": "256 image tokens",
+   "method": "Unsloth QLoRA, paulprt, 3509 steps",
+   "steps": 3509,
+   "train_runtime_s": 42640.0,
+   "train_log": "logs/paulprt_gemma4_e2b.log",
+   "steps_500_to_625_s": null,
+   "estimate_625_steps_s": null
+  }
+ ]
+}

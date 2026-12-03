@@ -11,8 +11,5 @@ logs/
 *.safetensors
 # Raw llama.cpp output with local paths; report.json and report.md are kept
 results/eval/*/predictions.jsonl
-# Archive of intermediate results (results/archive): kept in git except raw predictions and logs (local paths)
-!results/archive/outputs/
-!results/archive/logs/
-results/archive/**/*.jsonl
-results/archive/**/*.log
+# Local copy of small intermediate files (trainer states, predictions, logs) read by scripts/plot_intermediate.py
+results/archive/
