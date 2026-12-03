@@ -537,3 +537,41 @@ repli). Même protocole que la section 12 : serveur lancé par `adb shell`, requ
   pris. Les runs de la section 12 et le run CPU ci-dessus ont été vérifiés (pas de `couldn't bind`).
 - Pas encore mesuré : téléphone sur secteur ou sur batterie seule (hors USB du PC), autres nombres de threads,
   Gemma 4 E2B sur le téléphone.
+
+## 16. Graphes des résultats intermédiaires (03/12/2026)
+
+Avant tout nettoyage de `outputs/` (154 Go), les petits fichiers utiles ont été copiés dans
+**`results/archive/`** en gardant l'arborescence (`outputs/<run>/...` et `logs/...`), sans aucun poids :
+`trainer_state.json` de chaque checkpoint, `*_preds.jsonl`, `*metrics*.json`, logs d'évaluation GGUF
+(`gguf_*val50.{log,jsonl}`), runs du banc Pixel (`pixel_bundle*/results`, `bundle_info.json`,
+`manifest.jsonl`). Soit 205 fichiers, 6,9 Mo. Les tailles des GGUF sont mises en cache dans
+`results/archive/gguf_sizes.json`. Les graphes peuvent donc être refaits sans les poids. Les `*.jsonl` et
+`*.log` de l'archive contiennent des chemins locaux et restent hors git (même règle que
+`results/eval/*/predictions.jsonl`). Les `trainer_state.json`, métriques et `run_info.json` sont versionnés.
+
+Script : `scripts/plot_intermediate.py` (CPU, quelques secondes), qui écrit dans `results/plots/` :
+
+| Graphe | Contenu |
+|---|---|
+| `a_loss_curves.png` | loss d'entraînement (moyenne glissante sur 5 logs) et loss d'évaluation de tous les runs |
+| `b_accuracy_by_checkpoint.png` | exact match par checkpoint : SmolVLM paulprt (run d'early stopping, 9 checkpoints) et Gemma paulprt |
+| `c_quant_tradeoff.png` | val50 : exact match, taille du GGUF et latence, par quantification, sur la VM et sur le Pixel 8 Pro |
+| `d_confusion_gemma0759.png` | matrice de confusion par case de Gemma 0759 : GGUF Q4_K_M imatrix (val50) et HF (test Kaggle n = 1 000) |
+
+Les chiffres derrière les graphes sont dans `results/plots/intermediate_summary.json`.
+
+- **Courbes de loss** : tous les runs Kaggle 10k convergent vers environ 2-3e-3 en 625 pas, sauf
+  `gemma4-e2b-qat-fen-hf_20261121-0053`, qui plafonne vers 3e-2. Les loss d'évaluation (runs du 20-21/11)
+  suivent les loss d'entraînement, sans signe de sur-apprentissage sur 1 epoch. SmolVLM HF full fine-tune
+  (`hf-full`) descend plus bas que les LoRA (eval 8,4e-4 contre environ 2e-3).
+- **Par checkpoint (paulprt)** : sur val (n = 200), SmolVLM passe de 16 % à 300 pas à 99,5 % à 2 700 pas, avec
+  un creux à 1 500 pas (87 %). **Sur les 15 vraies photos, aucun checkpoint ne dépasse 27 %** (1 200 pas), et
+  Gemma paulprt reste entre 7 et 13 % : la précision sur val ne dit rien du passage aux vraies photos.
+- **Quantification** : les quants K avec imatrix de Gemma 0759 restent à 96-100 %, contre 62 % (et 0 % pour
+  QAT) en Q4_0 sans imatrix. La version « ple4 » (3,47 Go avec mmproj) est la plus petite sans perte mesurée.
+  Côté SmolVLM, 512 px + patch « 1 passe » est le plus rapide sur la VM comme sur le téléphone.
+- **Confusions (Gemma 0759)** : en GGUF Q4_K_M sur val50, 1 case fausse sur 3 200 (une dame blanche lue
+  comme cavalier blanc). En HF sur le test Kaggle, 37 cases fausses sur 63 936, surtout des confusions de
+  couleur (`R`→`r`, `B`→`b`, `n`→`N`) et des pièces oubliées ou ajoutées (case vide).
+- Non disponible : précision des checkpoints intermédiaires des runs Kaggle 10k (500 pas). Ils n'ont jamais
+  été évalués, et le checkpoint 625 est le modèle final, déjà évalué.
