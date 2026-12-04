@@ -4,7 +4,8 @@ But : faire tourner le modèle GGUF sur le téléphone, **sur les mêmes images 
 la latence et la précision. On ne prend pas de photo : les images sont celles du jeu de val Kaggle, déjà
 redimensionnées sur la VM.
 
-**Rien de ceci n'a encore été lancé sur le téléphone.** Les commandes Termux viennent de la doc de
+**Résultats : [pixel_results.md](pixel_results.md).** Les mesures ont été faites depuis Windows par `adb`
+(section « Depuis Windows » plus bas). La voie Termux n'a pas été lancée : ses commandes viennent de la doc de
 llama.cpp (`docs/android.md` au commit utilisé) et n'ont pas été vérifiées sur un Pixel.
 
 ## Ce qui est comparé
