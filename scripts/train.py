@@ -1,7 +1,7 @@
 """QLoRA/LoRA fine-tune of a small VLM for chess board image -> FEN (Unsloth + TRL).
 
 Rewrite of the old qwen_finetuning notebook. Main fixes:
-- no hard-coded W&B key (set WANDB_API_KEY in the env, or --report-to none)
+- W&B logging is optional: --report-to wandb (default: none)
 - trains on the train split (the notebook pointed at test/), keeps a val split for eval
 - images opened lazily, one fixed prompt, image before text, greedy decoding for eval
 - epochs instead of max_steps=8000 (= 64k samples, < 1 epoch of the 80k train set)

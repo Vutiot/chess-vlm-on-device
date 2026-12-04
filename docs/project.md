@@ -61,19 +61,11 @@ backend has not been run with a real model yet.
 
 Metrics: `exact` (whole board right), `squares` (per-square accuracy over 64), `valid` (parsable FEN).
 
-## Fixes vs. the old notebook
+## Origin
 
-1. **W&B API key hard-coded in the notebook** (and in its outputs): revoke it on wandb.ai. Use `WANDB_API_KEY` env var.
-2. Kaggle download to `'~/dataset/'` (literal `~` folder) then unzip from `./dataset/` → never found.
-3. `folder_path` pointed to `test/` (20k) — training on the test set (later run used train, but the notebook doesn't).
-4. All 80k images opened eagerly with PIL → RAM / open-file-handle blowup. Now lazy.
-5. No validation split, no metric. Now exact-match / per-square / validity.
-6. Image after text at training, image before text at inference. Now image first everywhere.
-7. 50 random instruction phrasings: useless for a single-task model, a fixed prompt is simpler and shorter.
-8. Inference with `temperature=1.5, min_p=0.1` → random corruption of the FEN. Now greedy.
-9. Inference cell reloaded with `AutoModel`/`AutoTokenizer` (no vision processor, wrong head).
-10. `max_steps=8000` × batch 8 = 64k samples, less than one epoch. Now epochs.
-11. 7B model: too large for the smartphone target, and overkill for this task.
+The project started from a training notebook. It was replaced by reproducible scripts: lazy data
+loading, a validation split with metrics, the image before the text at training and inference, greedy
+decoding, training in epochs, and small models for the phone target.
 
 ## Remarks
 
