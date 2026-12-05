@@ -49,6 +49,8 @@ sur Vulkan et sur CPU. Résultats : `results/ab/<date>/` (`ab_summary.json` / `.
 | `ub8` | `-ub 8` | texte en matrice x vecteur (lots <= 8), image découpée |
 | `fa_off` | `-fa off` | flash attention du LLM |
 | `hybrid` | `-ngl 0 --no-host` | encodeur sur le GPU, LLM sur le CPU |
+| `split` | `-dev none -mmdev Vulkan0` | encodeur sur le GPU, LLM sur le CPU dans des tampons CPU ordinaires (le `-ngl 0` du 03/12 laissait les poids dans un tampon hôte Vulkan, lu très lentement par le CPU) |
+| `cpu` (SmolVLM) | build CPU seule | le CPU au même refroidissement que les runs GPU (2,2 s de prompt et 161 tok/s sur le run écarté du 03/12, téléphone froid) |
 | `tokembd_q6k`, `tokembd_q4k` | GGUF ple4 avec `token_embd` (liée à la sortie) en Q6_K / Q4_K au lieu de Q8_0 | la tête de sortie (262144 x 1536, ~400 Mo lus par token) domine-t-elle la génération ? |
 
 ### SmolVLM 512 px (`pixel_bundle_512`, famille `smolvlm512`)

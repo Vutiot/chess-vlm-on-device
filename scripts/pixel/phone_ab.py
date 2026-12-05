@@ -62,12 +62,16 @@ VARIANTS = {  # "--opt=value": the values start with "-"
     "tokembd_q6k": ["--model", "q4_k_m_ple4_teq6_k"],
     "tokembd_q4k": ["--model", "q4_k_m_ple4_teq4_k"],
     "model_q8_0": ["--model", "q8_0"],
+    # encoder on the GPU, LLM on the CPU in plain CPU buffers (no Vulkan host buffer, no op offload);
+    # the 03/12 "hybrid" runs used -ngl 0, which keeps the weights in a Vulkan host buffer
+    "split": ["--server-extra=-dev none -mmdev Vulkan0"],
+    "cpu": ["--backend", "cpu"],  # CPU-only build, same cool-down as the GPU runs
 }
 FAMILY_VARIANTS = {
     "gemma": ["ref", "nockpt", "mmproj_f16", "no_coopmat", "no_intdot", "force_mmvq", "no_fusion", "ub8",
-              "fa_off", "hybrid", "tokembd_q6k", "tokembd_q4k"],
-    "smolvlm512": ["ref", "model_q8_0", "mmproj_f16", "no_coopmat", "no_intdot", "force_mmvq", "no_fusion", "ub8",
-                   "hybrid"],
+              "fa_off", "hybrid", "split", "tokembd_q6k", "tokembd_q4k"],
+    "smolvlm512": ["ref", "split", "cpu", "model_q8_0", "mmproj_f16", "no_coopmat", "no_intdot", "force_mmvq",
+                   "no_fusion", "ub8", "hybrid"],
 }
 # typical seconds per image on the phone (Vulkan, Pixel 8 Pro), for the duration estimate only
 SECONDS_PER_IMAGE = {"gemma": 20, "smolvlm512": 4.5}
@@ -200,7 +204,7 @@ def main() -> None:
         for name in order:
             cool_down(phone, 0 if first else a.pause, a.max_temp, a.max_wait)
             args = [x if x != F16 else f16 for x in VARIANTS[name]]
-            extra = ["--push"] if first or name == "mmproj_f16" or "--model" in VARIANTS[name] else []
+            extra = ["--push"] if first or name == "mmproj_f16" or "--model" in VARIANTS[name] or "--backend" in VARIANTS[name] else []
             d = run_bench(["--backend", "vulkan", "--n", str(a.n), "--tag", f"ab_{name}_r{rnd + 1}", *extra, *args],
                           f"A/B {stamp} {name} round {rnd + 1}/{a.rounds}. {a.label}")
             first = False
