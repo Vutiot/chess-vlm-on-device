@@ -27,6 +27,8 @@ def main() -> None:
     ap.add_argument("bundle", type=Path)
     ap.add_argument("--prof-dir", type=Path, default=Path.home() / "llama.cpp-vkprof/stripped")
     ap.add_argument("--mmproj-f16", type=Path, help="F16 mmproj to add (variant mmproj_f16)")
+    ap.add_argument("--model", action="append", default=[], metavar="KEY=PATH",
+                    help="another GGUF for an A/B variant, e.g. q4_k_m_ple4_teq6_k=outputs/.../x.gguf")
     a = ap.parse_args()
     info_path = a.bundle / "bundle_info.json"
     info = json.loads(info_path.read_text())
@@ -43,6 +45,12 @@ def main() -> None:
         shutil.copy2(a.mmproj_f16, a.bundle / a.mmproj_f16.name)
         info["extra_mmproj"] = {"f16": a.mmproj_f16.name}
         info["sha256"][a.mmproj_f16.name] = sha256(a.bundle / a.mmproj_f16.name)
+    for spec in a.model:
+        key, path = spec.split("=", 1)
+        path = Path(path)
+        shutil.copy2(path, a.bundle / path.name)
+        info["models"][key] = path.name
+        info["sha256"][path.name] = sha256(a.bundle / path.name)
     info_path.write_text(json.dumps(info, indent=1) + "\n")
     files = sorted(p for p in a.bundle.rglob("*") if p.is_file() and p.name != "SHA256SUMS"
                    and "results" not in p.relative_to(a.bundle).parts)

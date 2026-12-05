@@ -98,5 +98,6 @@ def test_parse_timings_reads_the_cli_log():
            "I llama_perf_context_print: prompt eval time =    5334.64 ms /   278 tokens\n"
            "I llama_perf_context_print:        eval time =    1996.91 ms /    34 runs   (58.73 ms per token)\n")
     assert gguf.parse_timings(log) == {"encode_ms": 4480.0, "image_decode_ms": 678.0, "image_tokens": 256.0,
-                                       "prompt_ms": 5334.64, "eval_ms": 1996.91}
+                                       "prompt_ms": 5334.64, "eval_ms": 1996.91, "eval_runs": 34.0,
+                                       "ms_per_token": 1996.91 / 34}
     assert gguf.parse_timings("") == {}

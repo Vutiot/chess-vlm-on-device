@@ -52,6 +52,9 @@ VARIANTS = {  # "--opt=value": the values start with "-"
     "ub8": ["--server-extra=-ub 8"],
     "fa_off": ["--server-extra=-fa off"],
     "hybrid": ["--ngl", "0", "--server-extra=--no-host"],
+    # other GGUF of the bundle (add_ab_pack.py --model): token embedding = output head, read at every token
+    "tokembd_q6k": ["--model", "q4_k_m_ple4_teq6_k"],
+    "tokembd_q4k": ["--model", "q4_k_m_ple4_teq4_k"],
 }
 KEYS = ("wall_ms", "image_encode_ms", "image_decode_ms", "text_prefill_ms", "predicted_ms")
 
@@ -115,6 +118,11 @@ def main() -> None:
     if "mmproj_f16" in names and not (f16 and (HERE / f16).exists()):
         print("mmproj_f16: no F16 mmproj in this bundle, skipped", flush=True)
         names.remove("mmproj_f16")
+    for name in [n for n in names if "--model" in VARIANTS[n]]:
+        key = VARIANTS[name][VARIANTS[name].index("--model") + 1]
+        if key not in info["models"]:
+            print(f"{name}: model {key} not in this bundle, skipped", flush=True)
+            names.remove(name)
 
     runs: dict[str, list] = {n: [] for n in names}
     first = True
@@ -123,7 +131,7 @@ def main() -> None:
         for name in order:
             cool_down(phone, 0 if first else a.pause, a.max_temp, a.max_wait)
             args = [x if x != F16 else f16 for x in VARIANTS[name]]
-            extra = ["--push"] if first or name == "mmproj_f16" else []
+            extra = ["--push"] if first or name == "mmproj_f16" or "--model" in VARIANTS[name] else []
             d = run_bench(["--backend", "vulkan", "--n", str(a.n), "--tag", f"ab_{name}_r{rnd + 1}", *extra, *args],
                           f"A/B {stamp} {name} round {rnd + 1}/{a.rounds}. {a.label}")
             first = False

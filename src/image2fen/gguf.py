@@ -49,6 +49,7 @@ _TIMINGS = {
     "image_tokens": re.compile(r"decoding image batch 1/1, n_tokens_batch = (\d+)"),
     "prompt_ms": re.compile(r"prompt eval time =\s+([\d.]+) ms"),
     "eval_ms": re.compile(r"\beval time =\s+([\d.]+) ms /\s+\d+ runs"),
+    "eval_runs": re.compile(r"\beval time =\s+[\d.]+ ms /\s+(\d+) runs"),
 }
 
 
@@ -59,6 +60,8 @@ def parse_timings(stderr: str) -> dict:
         m = rx.search(stderr)
         if m:
             out[k] = float(m.group(1))
+    if out.get("eval_runs"):
+        out["ms_per_token"] = out["eval_ms"] / out["eval_runs"]
     return out
 
 

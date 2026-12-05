@@ -7,8 +7,8 @@
 #   120 -> 11x11 = 121 (HF max_soft_tokens 140; 140 in llama.cpp would give 12x12 = 144)
 #    70 ->  8x8  =  64 (HF max_soft_tokens 70)
 cd "$(dirname "$0")/.."; P=~/venvs/image2fen/bin/python
-G=${GGUF_DIR:-outputs/gemma4-e2b-fen_20261109-0759/gguf}; N=${NAME:-gemma4-e2b-fen0759}; M=$G/$N-q4_k_m-imat-ple4.gguf
-TAG=${TAG:-gemma0759_ple4}  # other run: GGUF_DIR=... NAME=... MMPROJ=... TAG=... BUDGETS=...
+G=${GGUF_DIR:-outputs/gemma4-e2b-fen_20261109-0759/gguf}; N=${NAME:-gemma4-e2b-fen0759}; M=${MODEL:-$G/$N-q4_k_m-imat-ple4.gguf}
+TAG=${TAG:-gemma0759_ple4}  # other run: GGUF_DIR=... NAME=... MODEL=... MMPROJ=... TAG=... BUDGETS=...
 for b in ${BUDGETS:-256 120 70}; do
   out=logs/budget_${TAG}_img${b}_val50
   [ -f $out.log ] && grep -q RESULT $out.log && { echo "skip $b"; continue; }
