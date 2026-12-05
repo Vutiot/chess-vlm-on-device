@@ -100,23 +100,30 @@ def main() -> None:
     ap.add_argument("--server-extra", default="", help="more llama-server arguments, e.g. '--ctx-checkpoints 0'")
     ap.add_argument("--env", action="append", default=[],
                     help="VAR=value for llama-server on the phone, e.g. GGML_VK_PERF_LOGGER=1 (repeatable)")
+    ap.add_argument("--mmproj", help="another mmproj file of the bundle folder (default: bundle_info.json)")
+    ap.add_argument("--server-bin", type=Path,
+                    help="another llama-server build (path from the bundle folder), pushed under its own name; "
+                         "the name must contain llama-server")
     ap.add_argument("--tag", default="", help="suffix of the results folder, e.g. nockpt")
     a = ap.parse_args()
     pb.INFO.update(json.loads((HERE / "bundle_info.json").read_text()))
     model_key = a.model or next(iter(pb.INFO["models"]))
-    model, mmproj = pb.INFO["models"][model_key], pb.INFO["mmproj"]
+    model, mmproj = pb.INFO["models"][model_key], a.mmproj or pb.INFO["mmproj"]
     template = pb.INFO.get("template", "smolvlm.jinja")
-    binary = f"llama-server-{a.backend}"
+    binary = a.server_bin.name if a.server_bin else f"llama-server-{a.backend}"
+    local_bin = HERE / a.server_bin if a.server_bin else HERE / pb.INFO["android_bin"][a.backend]
+    if "llama-server" not in binary:
+        sys.exit("--server-bin: the file name must contain llama-server (used to stop it)")
     ngl = a.ngl if a.ngl is not None else (99 if a.backend == "vulkan" else None)
     phone = Phone(a.adb, a.serial, a.remote)
 
     if a.push:
         phone.shell(f"mkdir -p {a.remote}")
         for local, name in ((HERE / model, model), (HERE / mmproj, mmproj), (HERE / template, template),
-                            (HERE / pb.INFO["android_bin"][a.backend], binary)):
+                            (local_bin, binary)):
             phone.push(local, name)
         phone.shell(f"chmod 755 {a.remote}/{binary}")
-    for name, local in ((model, HERE / model), (mmproj, HERE / mmproj)):
+    for name, local in ((model, HERE / model), (mmproj, HERE / mmproj), (binary, local_bin)):
         if phone.size(name) != local.stat().st_size:
             sys.exit(f"{a.remote}/{name} is missing or differs from the bundle: run with --push")
 
