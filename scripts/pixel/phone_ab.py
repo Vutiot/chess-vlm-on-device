@@ -107,6 +107,8 @@ def variants_for(info: dict, bundle: Path, only: str | None = None, quiet: bool 
                 why = "no F16 mmproj in this bundle"
         elif "--model" in args and args[args.index("--model") + 1] not in info["models"]:
             why = f"model {args[args.index('--model') + 1]} not in this bundle"
+        elif "--model" in args and not (bundle / info["models"][args[args.index("--model") + 1]]).exists():
+            why = f"{info['models'][args[args.index('--model') + 1]]} listed but not copied to this folder"
         elif name == "nockpt" and fam != "gemma":
             why = "no SWA: the server makes no checkpoint"
         if why:

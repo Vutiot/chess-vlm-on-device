@@ -167,7 +167,11 @@ mmproj_f16 5 100.
 - `no_fusion` : la frontière entre « décodage image » et « prefill » se déplace dans le log (27 ms / 3,9 s), le
   total ne bouge que de +0,5 s.
 - Les variantes `tokembd_q6k` / `tokembd_q4k` n'ont pas tourné : les deux GGUF n'étaient pas dans la liste de
-  copie vers le téléphone.
+  copie vers le PC. `phone_ab.py` dit maintenant pourquoi une variante est sautée quand son GGUF est déclaré
+  dans `bundle_info.json` mais absent du dossier. **À copier dans `pixel_bundle_gemma_ple4` sur le PC** avant la
+  prochaine session (puis `python phone_ab.py --only tokembd_q6k,tokembd_q4k,ref`) :
+  `gemma4-e2b-fen0759-q4_k_m-imat-ple4-teq6_k.gguf` (2,81 Go), `gemma4-e2b-fen0759-q4_k_m-imat-ple4-teq4_k.gguf`
+  (2,71 Go), `bundle_info.json`, `SHA256SUMS`, `phone_ab.py`.
 
 ### Où passe le temps du GPU (`GGML_VK_PERF_LOGGER=1`, 1 image)
 
