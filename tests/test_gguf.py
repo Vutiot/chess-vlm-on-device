@@ -89,3 +89,14 @@ def test_smolvlm_template_gives_the_hf_prompt(trim):
                                        add_generation_prompt=True)
     # Rendered by the chat template saved with the adapter. "User:" has no space before the image.
     assert got == f"<|im_start|>User:<image>{PROMPT}<end_of_utterance>\nAssistant:"
+
+
+def test_parse_timings_reads_the_cli_log():
+    log = ("0.07.494.326 I mtmd batch encoding done in 4480 ms\n"
+           "0.07.494.365 I decoding image batch 1/1, n_tokens_batch = 256\n"
+           "0.08.172.715 I image decoded (batch 1/1) in 678 ms\n"
+           "I llama_perf_context_print: prompt eval time =    5334.64 ms /   278 tokens\n"
+           "I llama_perf_context_print:        eval time =    1996.91 ms /    34 runs   (58.73 ms per token)\n")
+    assert gguf.parse_timings(log) == {"encode_ms": 4480.0, "image_decode_ms": 678.0, "image_tokens": 256.0,
+                                       "prompt_ms": 5334.64, "eval_ms": 1996.91}
+    assert gguf.parse_timings("") == {}

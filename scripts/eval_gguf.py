@@ -6,6 +6,7 @@ docs/hf_vs_gguf_preprocessing.md, which also covers what must be fixed in the GG
 import argparse
 import json
 import shlex
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -35,6 +36,7 @@ a = ap.parse_args()
 image_size = yaml.safe_load(a.config.read_text())["image_size"]
 ds = FenSFTDataset(read_manifest(a.data_dir / f"{a.split}.jsonl", a.n), image_size=image_size)
 tot = {"exact": 0.0, "squares": 0.0, "valid": 0.0}
+timings: dict[str, list[float]] = {}
 truncated, t0 = 0, time.time()
 out = open(a.out, "w") if a.out else None
 for i in range(len(ds)):
@@ -42,6 +44,8 @@ for i in range(len(ds)):
                      template=a.template, extra=shlex.split(a.extra))
     s = score(r["pred"], r["target"])
     truncated += r["truncated"]
+    for k, v in r["timings"].items():
+        timings.setdefault(k, []).append(v)
     for k in tot:
         tot[k] += s[k]
     if out:
@@ -49,6 +53,7 @@ for i in range(len(ds)):
         out.flush()
     print(i + 1, {k: round(v / (i + 1), 4) for k, v in tot.items()}, "TRUNCATED" if r["truncated"] else "", flush=True)
 res = {k: v / len(ds) for k, v in tot.items()}
+res |= {f"median_{k}": statistics.median(v) for k, v in timings.items()}
 res |= {"n": len(ds), "truncated": truncated, "sec_per_image": (time.time() - t0) / len(ds),
         "model": a.model, "mmproj": a.mmproj}
 print("RESULT", json.dumps(res))

@@ -43,6 +43,25 @@ def is_truncated(board: str) -> bool:
     return len(ranks) <= 8 and all(w == 8 for w in widths[:-1]) and widths[-1] <= 8
 
 
+_TIMINGS = {
+    "encode_ms": re.compile(r"mtmd batch encoding done in (\d+) ms"),
+    "image_decode_ms": re.compile(r"image decoded \(batch 1/1\) in (\d+) ms"),
+    "image_tokens": re.compile(r"decoding image batch 1/1, n_tokens_batch = (\d+)"),
+    "prompt_ms": re.compile(r"prompt eval time =\s+([\d.]+) ms"),
+    "eval_ms": re.compile(r"\beval time =\s+([\d.]+) ms /\s+\d+ runs"),
+}
+
+
+def parse_timings(stderr: str) -> dict:
+    """Step timings from the llama-mtmd-cli log; prompt and eval times only appear with -lv 4."""
+    out = {}
+    for k, rx in _TIMINGS.items():
+        m = rx.search(stderr)
+        if m:
+            out[k] = float(m.group(1))
+    return out
+
+
 def build_command(cli, model, mmproj, image, threads: int | str = 2, template: Path | None = None,
                   extra: list[str] | None = None) -> list[str]:
     """Greedy decoding, as in infer.predict. llama-mtmd-cli puts the image before the prompt."""
@@ -63,7 +82,7 @@ def run_image(img: Image.Image, timeout: float | None = None, **cmd_args) -> dic
     if p.returncode != 0:
         raise RuntimeError(f"llama-mtmd-cli failed ({p.returncode}): {p.stderr[-2000:]}")
     pred, truncated = parse_output(p.stdout)
-    return {"pred": pred, "raw": p.stdout, "truncated": truncated}
+    return {"pred": pred, "raw": p.stdout, "truncated": truncated, "timings": parse_timings(p.stderr)}
 
 
 def predict_gguf(ds: FenSFTDataset, i: int, **cmd_args) -> dict:
