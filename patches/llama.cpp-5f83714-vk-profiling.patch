@@ -22,14 +22,14 @@ index a9d60d6..18e9e41 100644
          ctx->query_idx = 0;
          compute_ctx->s->buffer->buf.writeTimestamp(vk::PipelineStageFlagBits::eAllCommands, ctx->query_pool, ctx->query_idx++);
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 42e356a..a9bff51 100644
+index 42e356a..8d44239 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -13761,6 +13761,42 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -13761,6 +13761,67 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
  static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
      std::vector<std::unique_ptr<test_case>> test_cases;
  
-+    // Image2FEN (Gemma 4 E2B on a Pixel 8 Pro): only the shapes of our graphs with I2F_PERF_SHAPES=1.
++    // Image2FEN (Gemma 4 E2B and SmolVLM on a Pixel 8 Pro): only the shapes of our graphs with I2F_PERF_SHAPES=1.
 +    // MUL_MAT(m, n, k): weight m x k, n tokens. Vision encoder: 2304 patches (256 image tokens) or
 +    // 576 (64 tokens), mmproj in Q8_0 or F16. LLM: n = 1 (generation), 4 and 13 (text after the image),
 +    // 64 and 256 (image tokens). CLAMP: the input/output clamps of the encoder linears.
@@ -60,6 +60,31 @@ index 42e356a..a9bff51 100644
 +        for (int64_t n : {2304, 576}) {
 +            for (int64_t w : {768, 3072}) {
 +                test_cases.emplace_back(new test_clamp(GGML_TYPE_F32, {w, n, 1, 1}, -20.0f, 20.0f));
++            }
++        }
++        // SmolVLM-256M 512 px (one encoder pass): SigLIP 12 layers, 1024 patches, mmproj Q8_0 or F16;
++        // projector 12288 -> 576 on 64 tokens; SmolLM2-135M (576 wide, kv 192, ffn 1536, vocab 49280),
++        // its "Q4_K_M" is mostly Q5_0 (576 is not a multiple of 256). n = 1, 22 (text) and 64, 86.
++        for (ggml_type t : {GGML_TYPE_Q8_0, GGML_TYPE_F16}) {
++            for (auto mk : std::vector<std::pair<int64_t, int64_t>>{{768, 768}, {3072, 768}, {768, 3072}}) {
++                test_cases.emplace_back(new test_mul_mat(t, GGML_TYPE_F32, mk.first, 1024, mk.second, {1, 1}, {1, 1},
++                                                         {0, 1, 2, 3}, 0, 1, false, 0, 0, 0, true));
++            }
++            test_cases.emplace_back(new test_mul_mat(t, GGML_TYPE_F32, 576, 64, 12288, {1, 1}, {1, 1},
++                                                     {0, 1, 2, 3}, 0, 1, false, 0, 0, 0, true));
++        }
++        const std::vector<std::tuple<ggml_type, int64_t, int64_t>> smol = {
++            {GGML_TYPE_Q5_0, 576, 576}, {GGML_TYPE_Q5_0, 192, 576}, {GGML_TYPE_Q5_0, 1536, 576},
++            {GGML_TYPE_Q4_K, 576, 1536}, {GGML_TYPE_Q6_K, 576, 1536}, {GGML_TYPE_Q8_0, 576, 576},
++            {GGML_TYPE_Q8_0, 1536, 576}, {GGML_TYPE_Q8_0, 576, 1536}, {GGML_TYPE_Q8_0, 49280, 576},
++        };
++        for (const auto & [t, m, k] : smol) {
++            for (int64_t n : {1, 22, 64, 86}) {
++                if (m == 49280 && n > 1) {
++                    continue;
++                }
++                test_cases.emplace_back(new test_mul_mat(t, GGML_TYPE_F32, m, n, k, {1, 1}, {1, 1},
++                                                         {0, 1, 2, 3}, 0, 1, false, 0, 0, 0, true));
 +            }
 +        }
 +        return test_cases;

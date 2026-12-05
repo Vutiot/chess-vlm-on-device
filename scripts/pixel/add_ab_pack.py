@@ -7,6 +7,13 @@ bundle_info.json and rewrites SHA256SUMS. Only the new or updated files need to 
 
     python scripts/pixel/add_ab_pack.py outputs/pixel_bundle_gemma_ple4 \
         --mmproj-f16 outputs/gemma4-e2b-fen_20261109-0759/gguf/mmproj-gemma4-e2b-fen0759-f16-noaudio.gguf
+    python scripts/pixel/add_ab_pack.py outputs/pixel_bundle_512 \
+        --mmproj-f16 outputs/smolvlm-256m-fen512_20261203-0744/gguf/mmproj-smolvlm-fen512-f16.gguf
+
+Bundles made before phone_bench_adb.py (pixel_bundle_512) have no Android build: the one-pass builds
+of ~/llama.cpp-onepass/stripped (5f83714 + patches/llama.cpp-5f83714-idefics3-onepass.patch, the ones of
+the 03/12 runs) are added as bin/cpu and bin/vulkan, with the server log at -lv 4 (per-step timings)
+and their own folder on the phone.
 """
 import argparse
 import json
@@ -29,9 +36,21 @@ def main() -> None:
     ap.add_argument("--mmproj-f16", type=Path, help="F16 mmproj to add (variant mmproj_f16)")
     ap.add_argument("--model", action="append", default=[], metavar="KEY=PATH",
                     help="another GGUF for an A/B variant, e.g. q4_k_m_ple4_teq6_k=outputs/.../x.gguf")
+    ap.add_argument("--onepass-dir", type=Path, default=Path.home() / "llama.cpp-onepass/stripped",
+                    help="Android builds with the one-pass patch, for bundles without bin/")
     a = ap.parse_args()
     info_path = a.bundle / "bundle_info.json"
     info = json.loads(info_path.read_text())
+    if "android_bin" not in info:  # SmolVLM bundle of 03/12
+        for backend, src in (("cpu", "llama-server-onepass"), ("vulkan", "llama-server-vulkan-onepass")):
+            (a.bundle / "bin" / backend).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(a.onepass_dir / src, a.bundle / "bin" / backend / "llama-server")
+        info["android_bin"] = {"cpu": "bin/cpu/llama-server", "vulkan": "bin/vulkan/llama-server"}
+        info["llama_cpp_patch"] = "patches/llama.cpp-5f83714-idefics3-onepass.patch"
+        info.setdefault("template", "smolvlm.jinja")
+        info.setdefault("server_log_verbosity", 4)
+        info.setdefault("family", "smolvlm512")
+        info.setdefault("remote", "/data/local/tmp/i2f_smol512")
     for name in ("phone_bench.py", "phone_bench_adb.py", "phone_ab.py"):
         shutil.copy2(ROOT / "scripts/pixel" / name, a.bundle / name)
     (a.bundle / "bin/prof").mkdir(parents=True, exist_ok=True)
