@@ -36,6 +36,8 @@ def main() -> None:
     ap.add_argument("--mmproj-f16", type=Path, help="F16 mmproj to add (variant mmproj_f16)")
     ap.add_argument("--model", action="append", default=[], metavar="KEY=PATH",
                     help="another GGUF for an A/B variant, e.g. q4_k_m_ple4_teq6_k=outputs/.../x.gguf")
+    ap.add_argument("--mali-dir", type=Path,
+                    help="stripped/ of build_android_mali.sh: adds bin/mali/ and phone_kernels.py")
     ap.add_argument("--onepass-dir", type=Path, default=Path.home() / "llama.cpp-onepass/stripped",
                     help="Android builds with the one-pass patch, for bundles without bin/")
     a = ap.parse_args()
@@ -60,6 +62,13 @@ def main() -> None:
         shutil.copy2(a.prof_dir / src, a.bundle / "bin/prof" / dst)
     info["prof_bin"] = {k: f"bin/prof/{v}" for k, v in PROF.items()}
     info["prof_patch"] = "patches/llama.cpp-5f83714-vk-profiling.patch"
+    if a.mali_dir:
+        (a.bundle / "bin/mali").mkdir(parents=True, exist_ok=True)
+        for name in ("llama-server-vulkan-mali", "test-backend-ops-vulkan-mali"):
+            shutil.copy2(a.mali_dir / name, a.bundle / "bin/mali" / name)
+        shutil.copy2(ROOT / "scripts/pixel/phone_kernels.py", a.bundle / "phone_kernels.py")
+        info["mali_bin"] = {"server": "bin/mali/llama-server-vulkan-mali", "tbo": "bin/mali/test-backend-ops-vulkan-mali"}
+        info["mali_patches"] = sorted(p.name for p in (ROOT / "patches").glob("llama.cpp-5f83714-mali-*.patch"))
     if a.mmproj_f16:
         shutil.copy2(a.mmproj_f16, a.bundle / a.mmproj_f16.name)
         info["extra_mmproj"] = {"f16": a.mmproj_f16.name}

@@ -253,3 +253,5 @@ Falaise des K-quants dès n = 9 (Vulkan, GFLOPS) :
 2. **MUL_MAT q8_0 (et f16) aux formes de l'encodeur** (69 % de SmolVLM, 55 % de Gemma, 98-115 GFLOPS) : tuiles
    réglées pour le Mali. Objectif au-delà de 110 GFLOPS partout. But combiné : encodeur SmolVLM Vulkan < 1,2 s.
 3. **K-quants à n = 9-16 et matvec q6_K à n = 1** pour Gemma (prefill texte, génération).
+
+Suite : [noyaux pour le Mali](pixel_kernels.md).

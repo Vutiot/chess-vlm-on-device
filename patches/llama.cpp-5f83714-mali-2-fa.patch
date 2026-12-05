@@ -1,0 +1,490 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 211948e..fd42118 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1037,6 +1037,8 @@ struct vk_device_struct {
+     std::map<vk_fa_pipeline_state, vk_pipeline> pipeline_flash_attn_f32_f16;
+ 
+     std::map<std::pair<uint32_t, uint32_t>, vk_pipeline> pipeline_fa_mask_opt;
++    // Image2FEN: flash attention for vision encoders on GPUs without matrix cores, key {prec, Br, Bc, D, subgroups}
++    std::map<std::array<uint32_t, 5>, vk_pipeline> pipeline_fa_mali;
+ 
+     vk_pipeline pipeline_fa_sparse_compact;
+     vk_pipeline pipeline_fa_sparse_compact_subgroup;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 645dcf0..671c1f4d 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1956,6 +1956,16 @@ static bool ggml_vk_amd_large_tile_supported(const vk_device& device) {
+     return major > 2 || (major == 2 && build >= 416);
+ }
+ 
++// Image2FEN: push constants of flash_attn_mali.comp
++struct vk_fa_mali_push_constants {
++    uint32_t N, KV, qk_ratio2, qk_ratio3;
++    uint32_t q_s1, q_s2, q_s3;
++    uint32_t k_s1, k_s2, k_s3;
++    uint32_t v_s1, v_s2, v_s3;
++    uint32_t o_s1, o_s2, o_s3;
++    float scale;
++};
++
+ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     VK_LOG_DEBUG("ggml_vk_load_shaders(" << device->name << ")");
+ 
+@@ -3628,6 +3638,16 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+ 
+     ggml_vk_create_pipeline(device, device->pipeline_matmul_split_k_reduce, "split_k_reduce", split_k_reduce_len, split_k_reduce_data, "main", 2, 2 * sizeof(uint32_t), {256 * 4, 1, 1}, {}, 1);
+     ggml_vk_create_pipeline(device, device->pipeline_matmul_stream_k_fixup, "stream_k_fixup", stream_k_fixup_len, stream_k_fixup_data, "main", 2, sizeof(vk_mat_mat_stream_k_fixup_push_constants), {1, 32, 1}, {}, 1);
++    // Image2FEN: vision-encoder flash attention (flash_attn_mali.comp), key {prec, Br, Bc, D, subgroups}
++    for (auto &fa : device->pipeline_fa_mali) {
++        const auto &key = fa.first;
++        const void * data = key[0] == 0 ? fa_mali_f32_data : key[0] == 1 ? fa_mali_s16_data : fa_mali_f16_data;
++        const size_t len  = key[0] == 0 ? fa_mali_f32_len  : key[0] == 1 ? fa_mali_s16_len  : fa_mali_f16_len;
++        const char * name = key[0] == 0 ? "fa_mali_f32"    : key[0] == 1 ? "fa_mali_s16"    : "fa_mali_f16";
++        ggml_vk_create_pipeline(device, fa.second, name, len, data, "main", 4, sizeof(vk_fa_mali_push_constants),
++                                {key[1], 1, 1}, {64, key[1], key[2], key[3], key[4]}, 1, true, key[4] != 0);
++    }
++
+     ggml_vk_create_pipeline(device, device->pipeline_flash_attn_split_k_reduce, "fa_split_k_reduce", fa_split_k_reduce_len, fa_split_k_reduce_data, "main", 3, sizeof(vk_op_flash_attn_split_k_reduce_push_constants), {1, device->subgroup_size, 1}, {device->subgroup_size}, 1, true);
+ 
+ #if defined(VK_KHR_cooperative_matrix) && defined(GGML_VULKAN_COOPMAT_GLSLC_SUPPORT)
+@@ -9045,6 +9065,94 @@ bool ggml_vk_flash_attn_coopmat_shmem_support(const vk_device& device, const vk_
+     return supported;
+ }
+ 
++// Image2FEN: flash attention for vision encoders (non-causal, no mask, F16 K/V, head size multiple of 32)
++// on GPUs without matrix cores: flash_attn_mali.comp. Used by default on ARM (Mali) GPUs.
++//   GGML_VK_FA_MALI=0 never, =1 (or unset on ARM) when eligible, =force on any GPU (tests)
++//   GGML_VK_FA_MALI_PREC=f32 | s16 (fp16 scores) | f16 (fp16 scores and output), default f32 (asked precision)
++//   GGML_VK_FA_MALI_TILE=Br,Bc (multiples of 8, default 32,32)
++//   GGML_VK_FA_MALI_MIN_ROWS=n (default 64): fewer query rows go to the generic path
++static bool ggml_vk_fa_mali(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * q, const ggml_tensor * k,
++                            const ggml_tensor * v, const ggml_tensor * mask, const ggml_tensor * sinks, ggml_tensor * dst) {
++    static const char * env = getenv("GGML_VK_FA_MALI");
++    static const char * env_prec = getenv("GGML_VK_FA_MALI_PREC");
++    static const char * env_tile = getenv("GGML_VK_FA_MALI_TILE");
++    static const char * env_min = getenv("GGML_VK_FA_MALI_MIN_ROWS");
++    const vk_device & device = ctx->device;
++    const bool is_arm = device->vendor_id == 0x13B5;
++    bool on = is_arm;
++    if (env) {
++        on = strcmp(env, "force") == 0 || (strcmp(env, "0") != 0 && is_arm);
++    }
++    if (!on || mask || sinks || !device->fp16) {
++        return false;
++    }
++    float scale, max_bias, softcap;
++    memcpy(&scale,    (const float *) dst->op_params + 0, sizeof(float));
++    memcpy(&max_bias, (const float *) dst->op_params + 1, sizeof(float));
++    memcpy(&softcap,  (const float *) dst->op_params + 2, sizeof(float));
++    const uint32_t D = (uint32_t) q->ne[0];
++    const uint32_t min_rows = env_min ? (uint32_t) atoi(env_min) : 64;
++    if (max_bias != 0.0f || softcap != 0.0f || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 ||
++        q->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32 || k->ne[0] != (int64_t) D || v->ne[0] != (int64_t) D ||
++        D % 32 != 0 || D > 128 || q->ne[1] < (int64_t) min_rows ||
++        q->ne[2] % k->ne[2] != 0 || q->ne[3] % k->ne[3] != 0 || k->ne[2] != v->ne[2] || k->ne[3] != v->ne[3]) {
++        return false;
++    }
++    // vec4 / f16vec4 indexing
++    if ((q->nb[1] | q->nb[2] | q->nb[3]) % 16 != 0 || (k->nb[1] | k->nb[2] | k->nb[3]) % 8 != 0 ||
++        (v->nb[1] | v->nb[2] | v->nb[3]) % 8 != 0 || (dst->nb[1] | dst->nb[2] | dst->nb[3]) % 16 != 0) {
++        return false;
++    }
++    uint32_t Br = 32, Bc = 32;
++    if (env_tile && sscanf(env_tile, "%u,%u", &Br, &Bc) != 2) {
++        Br = Bc = 32;
++    }
++    uint32_t prec = 0;
++    if (env_prec) {
++        prec = strcmp(env_prec, "s16") == 0 ? 1 : strcmp(env_prec, "f16") == 0 ? 2 : 0;
++    }
++    const uint32_t use_sg = device->subgroup_basic && device->subgroup_shuffle && device->subgroup_size >= 8 &&
++                            device->subgroup_size <= 64 ? 1 : 0;
++    // shared memory: Q (fp32 or fp16), K, V (fp16), P (fp32 or fp16), reduction buffer
++    const uint32_t q_bytes = prec == 0 ? 16 : 8;
++    const size_t shmem = (size_t) Br * (D / 4 + 1) * q_bytes + (size_t) Bc * (D / 4 + 1) * 8 + (size_t) Bc * (D / 4) * 8 +
++                         (size_t) Br * (Bc / 4 + 1) * q_bytes + (use_sg ? 4 : (size_t) Br * 8 * 4);
++    if (Br % 8 != 0 || Bc % 8 != 0 || Br == 0 || Bc == 0 || shmem > device->properties.limits.maxComputeSharedMemorySize) {
++        return false;
++    }
++
++    const std::array<uint32_t, 5> key = { prec, Br, Bc, D, use_sg };
++    vk_pipeline pipeline;
++    {
++        std::lock_guard<std::mutex> guard(device->compile_mutex);
++        auto it = device->pipeline_fa_mali.find(key);
++        if (it != device->pipeline_fa_mali.end()) {
++            pipeline = it->second;
++        } else {
++            device->pipeline_fa_mali[key] = pipeline = std::make_shared<vk_pipeline_struct>();
++            GGML_LOG_INFO("ggml_vulkan: Image2FEN FA path: prec %s, Br %u, Bc %u, D %u, subgroups %u\n",
++                          prec == 0 ? "f32" : prec == 1 ? "s16" : "f16", Br, Bc, D, use_sg);
++        }
++    }
++    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++
++    const vk_fa_mali_push_constants pc = {
++        (uint32_t) q->ne[1], (uint32_t) k->ne[1], (uint32_t) (q->ne[2] / k->ne[2]), (uint32_t) (q->ne[3] / k->ne[3]),
++        (uint32_t) (q->nb[1] / 4), (uint32_t) (q->nb[2] / 4), (uint32_t) (q->nb[3] / 4),
++        (uint32_t) (k->nb[1] / 2), (uint32_t) (k->nb[2] / 2), (uint32_t) (k->nb[3] / 2),
++        (uint32_t) (v->nb[1] / 2), (uint32_t) (v->nb[2] / 2), (uint32_t) (v->nb[3] / 2),
++        (uint32_t) (dst->nb[1] / 4), (uint32_t) (dst->nb[2] / 4), (uint32_t) (dst->nb[3] / 4),
++        scale,
++    };
++    vk_subbuffer q_buf = ggml_vk_tensor_subbuffer(ctx, q);
++    vk_subbuffer k_buf = ggml_vk_tensor_subbuffer(ctx, k);
++    vk_subbuffer v_buf = ggml_vk_tensor_subbuffer(ctx, v);
++    vk_subbuffer d_buf = ggml_vk_tensor_subbuffer(ctx, dst);
++    ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { q_buf, k_buf, v_buf, d_buf }, pc,
++                              { (uint32_t) CEIL_DIV(q->ne[1], Br) * Br, (uint32_t) q->ne[2], (uint32_t) q->ne[3] });
++    return true;
++}
++
+ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * q, const ggml_tensor * k, const ggml_tensor * v, const ggml_tensor * mask, const ggml_tensor * sinks, ggml_tensor * dst) {
+     VK_LOG_DEBUG("ggml_vk_flash_attn((" << q << ", name=" << q->name << ", type=" << q->type << ", ne0=" << q->ne[0] << ", ne1=" << q->ne[1] << ", ne2=" << q->ne[2] << ", ne3=" << q->ne[3] << ", nb0=" << q->nb[0] << ", nb1=" << q->nb[1] << ", nb2=" << q->nb[2] << ", nb3=" << q->nb[3];
+     std::cerr << "), (" << k << ", name=" << k->name << ", type=" << k->type << ", ne0=" << k->ne[0] << ", ne1=" << k->ne[1] << ", ne2=" << k->ne[2] << ", ne3=" << k->ne[3] << ", nb0=" << k->nb[0] << ", nb1=" << k->nb[1] << ", nb2=" << k->nb[2] << ", nb3=" << k->nb[3];
+@@ -9096,6 +9204,11 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+ 
+     assert(dst->type == GGML_TYPE_F32);
+     assert(q->type == GGML_TYPE_F32);
++
++    if (ggml_vk_fa_mali(ctx, subctx, q, k, v, mask, sinks, dst)) {
++        return;
++    }
++
+     uint32_t gqa_ratio = 1;
+     uint32_t qk_ratio = neq2 / nek2;
+     uint32_t workgroups_x = (uint32_t)neq1;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_mali.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_mali.comp
+new file mode 100644
+index 0000000..cb9dbb5
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_mali.comp
+@@ -0,0 +1,287 @@
++#version 450
++
++// Image2FEN: flash attention for non-causal prefill without mask (vision encoders: SigLIP, Gemma 4 vision),
++// written for GPUs without matrix cores, with a small subgroup and 32 KB of shared memory (Mali Valhall).
++//
++// One workgroup of 64 threads computes Br query rows of one head. Threads form an 8 x 8 grid: thread
++// (tr, tc) owns rows tr + 8 i (i < Br / 8), score columns tc + 8 j (j < Bc / 8) of each KV block and output
++// vec4 columns tc + 8 k (k < D / 32). Q (pre-scaled), K, V and P tiles live in shared memory, each phase is a
++// small register-tiled GEMM (like mul_mm), and the online softmax keeps the max per row in registers.
++// The 8 threads of a row are 8 consecutive lanes: row max and final row sum use subgroup shuffles
++// (USE_SUBGROUPS, subgroup size >= 8) or shared memory.
++//
++// Variants (defines): S16 = Q.K^T in fp16 (f16vec2 accumulators), P stored in fp16;
++//                     O16 = P.V accumulated in fp16 (as the upstream f16acc path). Without them, everything in fp32.
++
++#extension GL_EXT_control_flow_attributes : enable
++#extension GL_EXT_shader_16bit_storage : require
++#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
++#extension GL_KHR_shader_subgroup_basic : enable
++#extension GL_KHR_shader_subgroup_shuffle : enable
++
++layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
++
++layout(constant_id = 0) const uint WG = 64;
++layout(constant_id = 1) const uint Br = 32;
++layout(constant_id = 2) const uint Bc = 32;
++layout(constant_id = 3) const uint D = 64;
++layout(constant_id = 4) const uint USE_SUBGROUPS = 1;
++
++layout(push_constant) uniform parameter {
++    uint N;          // query rows
++    uint KV;         // key / value rows
++    uint qk_ratio2;  // q heads per k/v head
++    uint qk_ratio3;  // q batches per k/v batch
++    uint q_s1, q_s2, q_s3;  // q strides in floats (row, head, batch)
++    uint k_s1, k_s2, k_s3;  // k strides in halves
++    uint v_s1, v_s2, v_s3;  // v strides in halves
++    uint o_s1, o_s2, o_s3;  // dst strides in floats (head, row, batch)
++    float scale;
++} p;
++
++layout(binding = 0) readonly  buffer Qb {vec4    q4[];};
++layout(binding = 1) readonly  buffer Kb {f16vec4 k4[];};
++layout(binding = 2) readonly  buffer Vb {f16vec4 v4[];};
++layout(binding = 3) writeonly buffer Ob {vec4    o4[];};
++
++const uint TR = Br / 8;   // rows per thread
++const uint TC = Bc / 8;   // score columns per thread
++const uint D4 = D / 4;
++const uint DV = D / 32;   // output vec4 per row and thread
++
++#ifdef S16
++#define QTYPE4 f16vec4
++#define PTYPE  float16_t
++#define PTYPE4 f16vec4
++#else
++#define QTYPE4 vec4
++#define PTYPE  float
++#define PTYPE4 vec4
++#endif
++
++#ifdef O16
++#define OTYPE4 f16vec4
++#define OTYPE  float16_t
++#else
++#define OTYPE4 vec4
++#define OTYPE  float
++#endif
++
++const uint QS = D4 + 1;   // padded strides (bank conflicts)
++const uint KS = D4 + 1;
++const uint PS = Bc / 4 + 1;
++
++shared QTYPE4  Qs[Br * QS];
++shared f16vec4 Ks[Bc * KS];
++shared f16vec4 Vs[Bc * D4];
++shared PTYPE4  Ps[Br * PS];
++shared float   red[USE_SUBGROUPS != 0 ? 1 : Br * 8];
++
++const float NEG_INF = -1.0e30;
++
++float row_max(float x, uint r, uint tc) {
++    if (USE_SUBGROUPS != 0) {
++        x = max(x, subgroupShuffleXor(x, 1));
++        x = max(x, subgroupShuffleXor(x, 2));
++        x = max(x, subgroupShuffleXor(x, 4));
++        return x;
++    }
++    barrier();
++    red[r * 8 + tc] = x;
++    barrier();
++    float m = red[r * 8];
++    [[unroll]] for (uint t = 1; t < 8; ++t) {
++        m = max(m, red[r * 8 + t]);
++    }
++    return m;
++}
++
++float row_sum(float x, uint r, uint tc) {
++    if (USE_SUBGROUPS != 0) {
++        x += subgroupShuffleXor(x, 1);
++        x += subgroupShuffleXor(x, 2);
++        x += subgroupShuffleXor(x, 4);
++        return x;
++    }
++    barrier();
++    red[r * 8 + tc] = x;
++    barrier();
++    float s = 0.0;
++    [[unroll]] for (uint t = 0; t < 8; ++t) {
++        s += red[r * 8 + t];
++    }
++    return s;
++}
++
++void main() {
++    const uint tid = gl_LocalInvocationID.x;
++    const uint tr = tid / 8;
++    const uint tc = tid % 8;
++
++    const uint row0 = gl_WorkGroupID.x * Br;
++    const uint h = gl_WorkGroupID.y;
++    const uint b = gl_WorkGroupID.z;
++
++    const uint q_base = (row0 * p.q_s1 + h * p.q_s2 + b * p.q_s3) / 4;
++    const uint k_base = ((h / p.qk_ratio2) * p.k_s2 + (b / p.qk_ratio3) * p.k_s3) / 4;
++    const uint v_base = ((h / p.qk_ratio2) * p.v_s2 + (b / p.qk_ratio3) * p.v_s3) / 4;
++
++    // Q tile, pre-scaled
++    [[unroll]] for (uint idx = tid; idx < Br * D4; idx += WG) {
++        const uint r = idx / D4;
++        const uint d = idx % D4;
++        vec4 q = vec4(0.0);
++        if (row0 + r < p.N) {
++            q = q4[q_base + r * (p.q_s1 / 4) + d] * p.scale;
++        }
++        Qs[r * QS + d] = QTYPE4(q);
++    }
++
++    float M[TR];
++    float L[TR];
++    OTYPE4 O[TR][DV];
++    [[unroll]] for (uint i = 0; i < TR; ++i) {
++        M[i] = NEG_INF;
++        L[i] = 0.0;
++        [[unroll]] for (uint k = 0; k < DV; ++k) {
++            O[i][k] = OTYPE4(0.0);
++        }
++    }
++
++    [[dont_unroll]]
++    for (uint kv0 = 0; kv0 < p.KV; kv0 += Bc) {
++        barrier();  // previous block done with Ks / Vs / Ps (and Qs written on the first pass)
++        [[unroll]] for (uint idx = tid; idx < Bc * D4; idx += WG) {
++            const uint c = idx / D4;
++            const uint d = idx % D4;
++            f16vec4 kk = f16vec4(0.0);
++            f16vec4 vv = f16vec4(0.0);
++            if (kv0 + c < p.KV) {
++                kk = k4[k_base + (kv0 + c) * (p.k_s1 / 4) + d];
++                vv = v4[v_base + (kv0 + c) * (p.v_s1 / 4) + d];
++            }
++            Ks[c * KS + d] = kk;
++            Vs[c * D4 + d] = vv;
++        }
++        barrier();
++
++        // S = Q K^T
++        float S[TR][TC];
++#ifdef S16
++        f16vec2 acc[TR][TC];
++        [[unroll]] for (uint i = 0; i < TR; ++i) {
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                acc[i][j] = f16vec2(0.0);
++            }
++        }
++        [[unroll]] for (uint d = 0; d < D4; ++d) {
++            f16vec4 qr[TR];
++            f16vec4 kc[TC];
++            [[unroll]] for (uint i = 0; i < TR; ++i) {
++                qr[i] = Qs[(tr + 8 * i) * QS + d];
++            }
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                kc[j] = Ks[(tc + 8 * j) * KS + d];
++            }
++            [[unroll]] for (uint i = 0; i < TR; ++i) {
++                [[unroll]] for (uint j = 0; j < TC; ++j) {
++                    acc[i][j] = fma(qr[i].xy, kc[j].xy, acc[i][j]);
++                    acc[i][j] = fma(qr[i].zw, kc[j].zw, acc[i][j]);
++                }
++            }
++        }
++        [[unroll]] for (uint i = 0; i < TR; ++i) {
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                S[i][j] = float(acc[i][j].x) + float(acc[i][j].y);
++            }
++        }
++#else
++        [[unroll]] for (uint i = 0; i < TR; ++i) {
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                S[i][j] = 0.0;
++            }
++        }
++        [[unroll]] for (uint d = 0; d < D4; ++d) {
++            vec4 qr[TR];
++            vec4 kc[TC];
++            [[unroll]] for (uint i = 0; i < TR; ++i) {
++                qr[i] = Qs[(tr + 8 * i) * QS + d];
++            }
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                kc[j] = vec4(Ks[(tc + 8 * j) * KS + d]);
++            }
++            [[unroll]] for (uint i = 0; i < TR; ++i) {
++                [[unroll]] for (uint j = 0; j < TC; ++j) {
++                    S[i][j] += dot(qr[i], kc[j]);
++                }
++            }
++        }
++#endif
++        if (kv0 + Bc > p.KV) {
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                if (kv0 + tc + 8 * j >= p.KV) {
++                    [[unroll]] for (uint i = 0; i < TR; ++i) {
++                        S[i][j] = NEG_INF;
++                    }
++                }
++            }
++        }
++
++        // online softmax: P = exp(S - M), rescale O and L
++        [[unroll]] for (uint i = 0; i < TR; ++i) {
++            float mx = S[i][0];
++            [[unroll]] for (uint j = 1; j < TC; ++j) {
++                mx = max(mx, S[i][j]);
++            }
++            mx = row_max(mx, tr + 8 * i, tc);
++            const float m_new = max(M[i], mx);
++            const float alpha = exp(M[i] - m_new);
++            M[i] = m_new;
++            L[i] *= alpha;
++            [[unroll]] for (uint k = 0; k < DV; ++k) {
++                O[i][k] *= OTYPE(alpha);
++            }
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                const float pv = exp(S[i][j] - m_new);
++                L[i] += pv;
++                S[i][j] = pv;
++            }
++        }
++        // P to shared memory: element (row, col) at Ps[row * PS + col / 4][col % 4]
++        [[unroll]] for (uint i = 0; i < TR; ++i) {
++            [[unroll]] for (uint j = 0; j < TC; ++j) {
++                const uint c = tc + 8 * j;
++                Ps[(tr + 8 * i) * PS + c / 4][c % 4] = PTYPE(S[i][j]);
++            }
++        }
++        barrier();
++
++        // O += P V
++        [[unroll]] for (uint c4 = 0; c4 < Bc / 4; ++c4) {
++            PTYPE4 pr[TR];
++            [[unroll]] for (uint i = 0; i < TR; ++i) {
++                pr[i] = Ps[(tr + 8 * i) * PS + c4];
++            }
++            [[unroll]] for (uint cc = 0; cc < 4; ++cc) {
++                [[unroll]] for (uint k = 0; k < DV; ++k) {
++                    const OTYPE4 vv = OTYPE4(Vs[(c4 * 4 + cc) * D4 + tc + 8 * k]);
++                    [[unroll]] for (uint i = 0; i < TR; ++i) {
++                        O[i][k] = fma(OTYPE4(OTYPE(pr[i][cc])), vv, O[i][k]);
++                    }
++                }
++            }
++        }
++    }
++
++    [[unroll]] for (uint i = 0; i < TR; ++i) {
++        const float l = row_sum(L[i], tr + 8 * i, tc);
++        const uint r = row0 + tr + 8 * i;
++        if (r < p.N) {
++            const float inv = l > 0.0 ? 1.0 / l : 0.0;
++            const uint o_base = (h * p.o_s1 + r * p.o_s2 + b * p.o_s3) / 4;
++            [[unroll]] for (uint k = 0; k < DV; ++k) {
++                o4[o_base + tc + 8 * k] = vec4(O[i][k]) * inv;
++            }
++        }
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index e20c947..d05bced 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -953,6 +953,10 @@ void process_shaders() {
+     string_to_spv("split_k_reduce", "mul_mat_split_k_reduce.comp", {});
+     string_to_spv("stream_k_fixup", "mul_mat_stream_k_fixup.comp", {});
+     string_to_spv("fa_split_k_reduce", "flash_attn_split_k_reduce.comp", {});
++    // Image2FEN: vision-encoder flash attention for Mali (fp32, fp16 scores, fp16 scores and output)
++    string_to_spv("fa_mali_f32", "flash_attn_mali.comp", {});
++    string_to_spv("fa_mali_s16", "flash_attn_mali.comp", {{"S16", "1"}});
++    string_to_spv("fa_mali_f16", "flash_attn_mali.comp", {{"S16", "1"}, {"O16", "1"}});
+ 
+     string_to_spv("fa_mask_opt", "flash_attn_mask_opt.comp", {});
+ 
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index 504a7ea..e31f891 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -13794,6 +13794,19 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+                 test_cases.emplace_back(new test_clamp(GGML_TYPE_F32, {w, n, 1, 1}, -20.0f, 20.0f));
+             }
+         }
++        // vision attention (non-causal, no mask, K/V cast to F16, Q permuted as in mtmd-graph.cpp): head size 64,
++        // 12 heads, 1024 (SmolVLM), 2304 and 576 (Gemma) patches; then edge cases for the Mali FA path
++        // (rows / KV not multiples of the tile, head size 128, 2 q heads per kv head, 2 batches).
++        for (int64_t n : {1024, 2304, 576}) {
++            test_cases.emplace_back(new test_flash_attn_ext(64, 64, 12, {1, 1}, n, n, false, false, 0.0f, 0.0f, GGML_PREC_F32,
++                                                            GGML_TYPE_F16, GGML_TYPE_F16, {0, 2, 1, 3}, false));
++        }
++        test_cases.emplace_back(new test_flash_attn_ext(64, 64, 3, {1, 1}, 100, 77, false, false, 0.0f, 0.0f, GGML_PREC_F32,
++                                                        GGML_TYPE_F16, GGML_TYPE_F16, {0, 2, 1, 3}, false));
++        test_cases.emplace_back(new test_flash_attn_ext(128, 128, 2, {2, 2}, 200, 130, false, false, 0.0f, 0.0f, GGML_PREC_F32,
++                                                        GGML_TYPE_F16, GGML_TYPE_F16, {0, 1, 2, 3}, true));
++        test_cases.emplace_back(new test_flash_attn_ext(96, 96, 4, {1, 1}, 64, 64, false, false, 0.0f, 0.0f, GGML_PREC_F32,
++                                                        GGML_TYPE_F16, GGML_TYPE_F16, {0, 2, 1, 3}, false));
+         // SmolVLM-256M 512 px (one encoder pass): SigLIP 12 layers, 1024 patches, mmproj Q8_0 or F16;
+         // projector 12288 -> 576 on 64 tokens; SmolLM2-135M (576 wide, kv 192, ffn 1536, vocab 49280),
+         // its "Q4_K_M" is mostly Q5_0 (576 is not a multiple of 256). n = 1, 22 (text) and 64, 86.

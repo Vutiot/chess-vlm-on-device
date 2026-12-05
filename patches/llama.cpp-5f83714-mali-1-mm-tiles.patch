@@ -1,0 +1,96 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 18e9e41..645dcf0 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2159,6 +2159,60 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             }
+         }
+ 
++        // Image2FEN: matmul warptiles from the environment, to tune a GPU without rebuilding (no ARM/Mali tuning
++        // upstream). GGML_VK_WT_{S,M,L}="bs,bm,bn,wm,wn,wmiter,tm,tn,warp" replace the s, m or l tile of every
++        // matmul family (float, dequant to shared memory, integer dot, mul_mat_id), since they share the workgroup
++        // denominators; BK and TK are kept. Invalid tiles are ignored with a message.
++        {
++            struct wt_env {
++                const char * name;
++                std::vector<std::vector<uint32_t> *> wt;
++                std::vector<std::array<uint32_t, 3> *> den;
++            };
++            const wt_env envs[] = {
++                { "GGML_VK_WT_S", { &s_warptile, &s_warptile_mmq, &s_warptile_mmq_k, &s_warptile_mmq_int, &s_warptile_mmq_int_k,
++                                    &s_warptile_id, &s_warptile_mmqid, &s_warptile_mmqid_int, &s_warptile_mmqid_int_k },
++                  { &s_wg_denoms, &s_mmq_wg_denoms } },
++                { "GGML_VK_WT_M", { &m_warptile, &m_warptile_mmq, &m_warptile_mmq_k, &m_warptile_mmq_int, &m_warptile_mmq_int_k,
++                                    &m_warptile_id, &m_warptile_mmqid, &m_warptile_mmqid_int, &m_warptile_mmqid_int_k },
++                  { &m_wg_denoms, &m_mmq_wg_denoms } },
++                { "GGML_VK_WT_L", { &l_warptile, &l_warptile_mmq, &l_warptile_mmq_k, &l_warptile_mmq_int, &l_warptile_mmq_int_k,
++                                    &l_warptile_id, &l_warptile_mmqid, &l_warptile_mmqid_int, &l_warptile_mmqid_int_k },
++                  { &l_wg_denoms, &l_mmq_wg_denoms } },
++            };
++            for (const auto & e : envs) {
++                const char * v = getenv(e.name);
++                if (!v) {
++                    continue;
++                }
++                uint32_t x[9];
++                if (sscanf(v, "%u,%u,%u,%u,%u,%u,%u,%u,%u", &x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7], &x[8]) != 9) {
++                    GGML_LOG_WARN("ggml_vulkan: %s=%s: expected bs,bm,bn,wm,wn,wmiter,tm,tn,warp\n", e.name, v);
++                    continue;
++                }
++                const uint32_t bs = x[0], bm = x[1], bn = x[2], wm = x[3], wn = x[4], wmiter = x[5], tm = x[6], tn = x[7], warp = x[8];
++                const uint32_t wniter = (warp && tm && tn && wmiter) ? (wm * wn) / (warp * tm * tn * wmiter) : 0;
++                const bool ok = warp == device->subgroup_size && wm && wn && bm % wm == 0 && bn % wn == 0 &&
++                                bs == warp * (bm / wm) * (bn / wn) && wniter > 0 && wm * wn == wniter * warp * tm * tn * wmiter &&
++                                wm % (wmiter * tm) == 0 && wn % (wniter * tn) == 0 &&
++                                (wm / wmiter / tm) * (wn / wniter / tn) == warp;
++                if (!ok) {
++                    GGML_LOG_WARN("ggml_vulkan: %s=%s ignored (inconsistent tile, subgroup size %u)\n", e.name, v, device->subgroup_size);
++                    continue;
++                }
++                for (auto * wt : e.wt) {
++                    if (wt->size() < 11) {
++                        continue;  // tile family not used on this device
++                    }
++                    *wt = { bs, bm, bn, (*wt)[3], wm, wn, wmiter, tm, tn, (*wt)[9], warp };
++                }
++                for (auto * d : e.den) {
++                    *d = { bm, bn, 1 };
++                }
++                GGML_LOG_INFO("ggml_vulkan: %s = %s\n", e.name, v);
++            }
++        }
++
+         const bool use_cm1_int = device->coopmat_int_support &&
+                                  (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
+ 
+@@ -5496,6 +5550,16 @@ vk_device ggml_vk_get_device(size_t idx) {
+             }
+ #endif
+ 
++            // Image2FEN: GGML_VK_MM_TILE=s|m|l (or a list, e.g. "s,m") keeps only these matmul tile sizes
++            if (const char * tiles = getenv("GGML_VK_MM_TILE")) {
++                const bool s_on = strchr(tiles, 's') != nullptr, m_on = strchr(tiles, 'm') != nullptr, l_on = strchr(tiles, 'l') != nullptr;
++                if (s_on || m_on || l_on) {
++                    device->mul_mat_s[i] = device->mul_mat_id_s[i] = s_on;
++                    device->mul_mat_m[i] = device->mul_mat_id_m[i] = m_on;
++                    device->mul_mat_l[i] = device->mul_mat_id_l[i] = l_on;
++                }
++            }
++
+             device->mul_mat_l_int[i]    = device->mul_mat_l[i];
+             device->mul_mat_m_int[i]    = device->mul_mat_m[i];
+             device->mul_mat_s_int[i]    = device->mul_mat_s[i];
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index 8d44239..504a7ea 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -14647,6 +14647,9 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases(test_mode mode, c
+     if (test_file_path == nullptr) {
+         switch (mode) {
+         case MODE_TEST:
++            // Image2FEN: I2F_PERF_SHAPES=1 checks our shapes against the CPU too
++            test_cases = getenv("I2F_PERF_SHAPES") ? make_test_cases_perf() : make_test_cases_eval();
++            break;
+         case MODE_GRAD:
+         case MODE_SUPPORT:
+             test_cases = make_test_cases_eval();
