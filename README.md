@@ -10,7 +10,7 @@ offline, in 4.3 s on a Pixel 8 Pro.
 | Model | Size (GGUF, with vision) | Exact | Time per image |
 |---|---|---|---|
 | Gemma 4 E2B, LoRA, bf16 | 9.83 GB | 100 % | 12.0 s (VM) |
-| Gemma 4 E2B, LoRA, Q4_K_M + imatrix | 3.47 GB | 98 % | 10.5 s (VM) |
+| Gemma 4 E2B, LoRA, Q4_K_M + imatrix | 3.47 GB | 98 % | 10.5 s (VM) · 20.2 s (Pixel GPU) |
 | SmolVLM-256M, 512 px + one-pass patch, Q4_K_M | 0.23 GB | 100 % | 1.7 s (VM) · **4.3 s (Pixel GPU)** |
 | Baseline: CNN on the 64 squares | 1.17 MB | 100 % | ~52 ms (VM) |
 

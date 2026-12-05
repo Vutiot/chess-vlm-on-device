@@ -22,6 +22,7 @@ Le détail des résultats est dans `docs/`, par thème. Les sections gardent leu
 | 15 | Pixel 8 Pro : SmolVLM 512 px avec le patch 1 passe, CPU et GPU Vulkan (03/12/2026) | [docs/pixel_results.md](../docs/pixel_results.md#15-pixel-8-pro--smolvlm-512-px-avec-le-patch-1-passe-cpu-et-gpu-vulkan-03122026) |
 | 16 | Graphes : apprentissage, checkpoints, quantification, erreurs (03/12/2026) | [docs/graphs.md](../docs/graphs.md#16-graphes--apprentissage-checkpoints-quantification-erreurs-03122026) |
 | 17 | Constats | [docs/graphs.md](../docs/graphs.md#17-constats) |
+| 18 | Pixel 8 Pro : Gemma 4 E2B Q4_K_M imatrix ple4, CPU et GPU Vulkan (05/12/2026) | [docs/pixel_results.md](../docs/pixel_results.md#18-pixel-8-pro--gemma-4-e2b-q4_k_m-imatrix-ple4-cpu-et-gpu-vulkan-05122026) |
 
 Fichiers de ce dossier : `run_metrics.json`, `gguf_val50.json`, `published_ci.json`, `validator.json`,
 `training_times.json`, `checksums.sha256`, `runs/`, `eval/`, `plots/` (graphes). `archive/` reste en local,

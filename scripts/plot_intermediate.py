@@ -207,7 +207,8 @@ def vm_points() -> list[dict]:
 
 def phone_points() -> list[dict]:
     out = []
-    for b, bundle in (("1024 px", "pixel_bundle"), ("512 px", "pixel_bundle_512")):
+    for b, bundle in (("SmolVLM 1024 px", "pixel_bundle"), ("SmolVLM 512 px", "pixel_bundle_512"),
+                      ("Gemma 4 E2B 0759", "pixel_bundle_gemma_ple4")):
         info = json.load(open(A / f"outputs/{bundle}/bundle_info.json"))
         for d in sorted(glob.glob(str(A / f"outputs/{bundle}/results/phone/*"))):
             name = Path(d).name
@@ -219,7 +220,7 @@ def phone_points() -> list[dict]:
             ri = json.load(open(f"{d}/run_info.json")) if os.path.exists(f"{d}/run_info.json") else {}
             backend = "Vulkan GPU" if "vulkan" in name else "CPU"
             patch = " + one-pass" if "onepass" in name else ""
-            q = "q8_0" if "q8_0" in name else "q4_k_m"
+            q = max((k for k in info["models"] if k in name), key=len)
             mpath, ppath = f"outputs/{bundle}/{info['models'][q]}", f"outputs/{bundle}/{info['mmproj']}"
             sizes = gguf_sizes({mpath, ppath})
             msize, psize = sizes.get(mpath), sizes.get(ppath)

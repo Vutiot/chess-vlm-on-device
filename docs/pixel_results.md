@@ -74,3 +74,39 @@ repli). Même protocole que la [section 12](#12-pixel-8-pro--smolvlm-1024-px-sur
   pris. Les runs de la [section 12](#12-pixel-8-pro--smolvlm-1024-px-sur-le-cpu-du-téléphone-03122026) et le run CPU ci-dessus ont été vérifiés (pas de `couldn't bind`).
 - Pas encore mesuré : téléphone sur secteur ou sur batterie seule (hors USB du PC), autres nombres de threads,
   Gemma 4 E2B sur le téléphone.
+
+## 18. Pixel 8 Pro : Gemma 4 E2B Q4_K_M imatrix ple4, CPU et GPU Vulkan (05/12/2026)
+
+Modèle : Gemma 4 E2B run 0759, **Q4_K_M imatrix ple4** (3,47 Go avec le mmproj Q8_0, voir
+[section 14](quantization.md#14-gemma-4-e2b-en-gguf-k-quant-avec-imatrix-03122026)), 256 tokens d'image
+(`--image-min-tokens 256 --image-max-tokens 256`, comme à l'entraînement), template sans réflexion. Bundle
+`outputs/pixel_bundle_gemma_ple4` (`scripts/pixel/make_pixel_bundle_gemma.py`, les 50 images de val des
+sections précédentes), mêmes binaires Android qu'en [section 15](#15-pixel-8-pro--smolvlm-512-px-avec-le-patch-1-passe-cpu-et-gpu-vulkan-03122026)
+(`5f83714` + patch 1 passe, sans effet sur Gemma). Même protocole : serveur par `adb shell`, 4 threads,
+1 requête de chauffe exclue, décodage glouton, `-lv 4` pour lire les temps de chaque étape dans le log du
+serveur. Résultats bruts dans `outputs/pixel_bundle_gemma_ple4/results/phone/` (hors git).
+
+| Run (Pixel 8 Pro) | Exact [IC 95 %] | Latence médiane (p90) | Encodeur image | Image dans le LLM | Préremplissage texte | Génération |
+|---|---|---|---|---|---|---|
+| VM, CPU 4 threads (rappel, `llama-mtmd-cli`) | 49/50 [89,5 ; 99,6] | 10,5 s | | | | |
+| **Vulkan `-ngl 99`** (Mali-G715) | 49/50 [89,5 ; 99,6] | **20,2 s** (21,4 s) | **11,05 s** (55 %) | 1,91 s | 2,06 s | 4,77 s (6,3 tokens/s) |
+| CPU | 49/50 [89,5 ; 99,6] | 26,8 s (36,7 s) | 14,0 s | 4,24 s | 4,53 s | 3,81 s (8,1 tokens/s) |
+
+*Médianes sur les 50 images. « Image dans le LLM » = passage des 256 tokens d'image dans le modèle de
+langue (`image decoded`) ; « préremplissage texte » = le reste du prompt (278 tokens au total, donc environ
+22 tokens de texte). Génération : 31,5 tokens en médiane.*
+
+- **Même précision que la VM** : 49/50 sur le GPU comme sur le CPU. Le run Vulkan se trompe sur la même
+  image que la VM (n° 49, un cavalier lu comme une dame) ; le run CPU réussit celle-ci mais décale une pièce
+  sur l'image 17 (99,84 % des cases).
+- **L'encodeur d'image prend plus de la moitié du temps** (11 s sur 20 s en Vulkan) : c'est la cible
+  principale. Réduire le budget d'image (256 → 140 ou 70 tokens) est la piste testée ensuite.
+- **Anomalie : environ 22 tokens de texte coûtent 2 s en Vulkan**, autant que les 256 tokens d'image
+  (1,9 s). À analyser dans le log du serveur.
+- **Le GPU reste plus rapide et plus stable que le CPU** (p90 21,4 s contre 36,7 s), mais génère moins vite
+  (6,3 contre 8,1 tokens/s), comme pour SmolVLM.
+- **Conditions** : téléphone branché sur l'USB du PC (500 mA), batterie 19 → 15 % (Vulkan) puis 17 → 14 %
+  (CPU), en charge au départ. Vulkan : batterie 33,5 → 41,3 °C, statut thermique Android 0 → 2. CPU :
+  34,0 → 38,5 °C, statut 0 → 1, latences très dispersées (p90 36,7 s), signe de bridage des fréquences.
+- Essais de 3 images avant chaque run (`20261205-012836`, `20261205-013027`) : 3/3 exacts, 20,1 s en Vulkan,
+  17,3 s en CPU. Non comptés.

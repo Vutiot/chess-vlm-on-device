@@ -97,5 +97,5 @@ recharge le modèle à chaque image). Seuls les Q4_0 et Q8_0 des runs Gemma 1447
   résolution. **Piste suivante : réduire ce budget (70 ou 140 tokens)**, ce qui accélérerait entraînement et
   inférence, notamment sur téléphone où l'encodeur domine. Non testé.
 - **Choix pour le téléphone** : SmolVLM 512 px + patch, Q4_K_M (0,23 Go), sur GPU Vulkan : 100 % sur val50,
-  4,3 s par image, latence stable. Pour Gemma, le Q4_K_M imatrix ple4 (3,47 Go) est le candidat, pas encore
-  mesuré sur le téléphone.
+  4,3 s par image, latence stable. Pour Gemma, le Q4_K_M imatrix ple4 (3,47 Go) : 98 % et 20,2 s par image
+  sur le GPU du téléphone, dont 11 s d'encodeur ([section 18](pixel_results.md#18-pixel-8-pro--gemma-4-e2b-q4_k_m-imatrix-ple4-cpu-et-gpu-vulkan-05122026)).
