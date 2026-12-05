@@ -1,7 +1,7 @@
 """Measure the Image2FEN Mali kernels on the phone, from the PC, in one go (bundle folder, phone connected by adb).
 
     python phone_kernels.py --label "USB, 80 %"            # tbo + bench + val50 (duration printed first)
-    python phone_kernels.py --only tbo                     # kernels only (test-backend-ops), ~25 min
+    python phone_kernels.py --only tbo                     # kernels only (test-backend-ops), ~30 min
     python phone_kernels.py --only bench,val50 --fa "GGML_VK_FA_MALI_PREC=f16 GGML_VK_FA_MALI_TILE=32,32"
 
 Needs bin/mali/ in the bundle (scripts/pixel/build_android_mali.sh, then add_ab_pack.py --mali-dir): llama.cpp
@@ -13,9 +13,11 @@ Needs bin/mali/ in the bundle (scripts/pixel/build_android_mali.sh, then add_ab_
      shader (GGML_VK_FA_MALI=0) and flash_attn_mali.comp in f32 / s16 / f16 with several tiles Br,Bc;
    - MUL_MAT q8_0 and f16 of the encoders: default tiles, GGML_VK_MM_TILE=s|m|l, and other large tiles
      (GGML_VK_WT_L, register use per thread from 128 accumulators down to 32).
-   The fastest correct configuration of each op (sum of the times of the encoder shapes) is kept.
+   - MUL_MAT of the LLMs at n = 1-16 (patch 3): mul_mat_vec up to 8 (upstream), 12 or 16 columns
+     (GGML_VK_MMV_MAX_COLS), and the 4-subgroup workgroup (GGML_VK_DMMV_WG=large).
+   The fastest correct configuration of each op (sum of the times of the shapes) is kept.
 2. bench: --n images x --rounds (default 5 x 2) with the Mali build, as phone_ab.py (cool-down, reversed
-   order): mali_base (new binary, new kernels off), fa (best FA), fa_mm (best FA + best MUL_MAT tile),
+   order): mali_base (new binary, new kernels off, mul_mat_vec at 8 columns), fa (best FA), fa_mm (best FA + best MUL_MAT tile),
    split_fa_mm (encoder on the GPU, LLM on the CPU), and cpu (the bundle's CPU build, same session).
 3. val50: the fastest variant of the bench on all the bundle images (--val-n), exact rate printed.
 
@@ -64,8 +66,18 @@ MM_CONFIGS = {
     "mm_l128x64_acc64": {"GGML_VK_MM_TILE": "l", "GGML_VK_WT_L": "128,128,64,64,16,2,4,2,16"},
 }
 
+# mul_mat_vec configurations (patch 3): columns kept on mul_mat_vec (upstream 8, patched default 16 on ARM)
+# and workgroup size (one subgroup by default on the Mali, "large" = 4 subgroups).
+MMV_CONFIGS = {
+    "mmv_8": {"GGML_VK_MMV_MAX_COLS": "8"},
+    "mmv_12": {"GGML_VK_MMV_MAX_COLS": "12"},
+    "mmv_16": {"GGML_VK_MMV_MAX_COLS": "16"},
+    "mmv_16_large": {"GGML_VK_MMV_MAX_COLS": "16", "GGML_VK_DMMV_WG": "large"},
+}
+
 FA_FILTER = ("FLASH_ATTN_EXT", "hsk=64,hsv=64,nh=12")
 MM_FILTER = ("MUL_MAT", r"type_a=(q8_0|f16),type_b=f32,m=(768|3072),n=(1024|2304|576),")
+MMV_FILTER = ("MUL_MAT", r"type_a=(q4_K|q6_K|q5_0|q8_0|bf16|f16),type_b=f32,m=[0-9]+,n=(1|4|8|9|13|16),")
 PERF_RE = re.compile(r"^\s*(\S+\(.*\)):\s+\d+ runs -\s+([\d.]+) us/run .*?([\d.]+) ([GMT]?)FLOPS")
 
 
@@ -100,7 +112,8 @@ def tbo_stage(phone: Phone, remote: str, out: Path, a) -> dict:
     phone.push(HERE / TBO, "test-backend-ops-vulkan-mali")
     phone.shell(f"chmod 755 {remote}/test-backend-ops-vulkan-mali")
     summary = {}
-    for group, configs, (op, params) in (("fa", FA_CONFIGS, FA_FILTER), ("mm", MM_CONFIGS, MM_FILTER)):
+    for group, configs, (op, params) in (("fa", FA_CONFIGS, FA_FILTER), ("mm", MM_CONFIGS, MM_FILTER),
+                                         ("mmv", MMV_CONFIGS, MMV_FILTER)):
         for name, env in configs.items():
             if a.tbo_only and name not in a.tbo_only.split(","):
                 continue
@@ -157,6 +170,8 @@ def main() -> None:
     ap.add_argument("--fa", help="FA environment for bench/val50 instead of the tbo choice, e.g. "
                                  "'GGML_VK_FA_MALI_PREC=f16 GGML_VK_FA_MALI_TILE=32,32'")
     ap.add_argument("--mm", help="MUL_MAT environment for bench/val50 instead of the tbo choice ('' = default tiles)")
+    ap.add_argument("--mmv", help="mul_mat_vec environment for bench/val50 instead of the tbo choice, e.g. "
+                    "'GGML_VK_MMV_MAX_COLS=16'")
     ap.add_argument("--n", type=int, default=5, help="bench images per variant and per round")
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--val-n", type=int, default=50)
@@ -172,7 +187,7 @@ def main() -> None:
         if not (HERE / f).exists():
             sys.exit(f"{f} missing: scripts/pixel/build_android_mali.sh then add_ab_pack.py --mali-dir")
     per_img = 2.0 if "smol" in info.get("family", "smolvlm512") else 12.0
-    dur = (len(FA_CONFIGS) + len(MM_CONFIGS)) * 90 if "tbo" in stages else 0
+    dur = (len(FA_CONFIGS) + len(MM_CONFIGS) + len(MMV_CONFIGS)) * 90 if "tbo" in stages else 0
     dur += 5 * a.rounds * (15 + a.n * per_img * 1.3 + max(a.pause, 120)) if "bench" in stages else 0
     dur += 60 + a.val_n * per_img * 1.3 if "val50" in stages else 0
     print(f"estimated duration: {dur / 3600:.1f} h", flush=True)
@@ -186,33 +201,37 @@ def main() -> None:
     out.mkdir(parents=True)
     expect = expect_prompt_tokens(info)
 
-    fa_env, mm_env = {}, {}
+    fa_env, mm_env, mmv_env = {}, {}, {}
     if "tbo" in stages:
         summary = tbo_stage(phone, remote, out, a)
         fa_name, mm_name = best(summary, "fa", "fa_generic"), best(summary, "mm", "mm_default")
-        fa_env, mm_env = FA_CONFIGS[fa_name], MM_CONFIGS[mm_name]
-        print(f"choice: {fa_name} ({env_str(fa_env)}), {mm_name} ({env_str(mm_env) or 'default tiles'})", flush=True)
+        mmv_name = best(summary, "mmv", "mmv_16")
+        fa_env, mm_env, mmv_env = FA_CONFIGS[fa_name], MM_CONFIGS[mm_name], MMV_CONFIGS[mmv_name]
+        print(f"choice: {fa_name} ({env_str(fa_env)}), {mm_name} ({env_str(mm_env) or 'default tiles'}), "
+              f"{mmv_name} ({env_str(mmv_env)})", flush=True)
     else:
         prev = sorted((HERE / "results" / "kernels").glob("*/choice.json"))
         if prev:
             c = json.loads(prev[-1].read_text())
-            fa_env, mm_env = c["fa_env"], c["mm_env"]
+            fa_env, mm_env, mmv_env = c["fa_env"], c["mm_env"], c.get("mmv_env", {})
             print(f"choice from {prev[-1]}", flush=True)
     if a.fa is not None:
         fa_env = dict(kv.split("=", 1) for kv in a.fa.split())
     if a.mm is not None:
         mm_env = dict(kv.split("=", 1) for kv in a.mm.split())
-    (out / "choice.json").write_text(json.dumps({"fa_env": fa_env, "mm_env": mm_env}, indent=1) + "\n")
+    if a.mmv is not None:
+        mmv_env = dict(kv.split("=", 1) for kv in a.mmv.split())
+    (out / "choice.json").write_text(json.dumps({"fa_env": fa_env, "mm_env": mm_env, "mmv_env": mmv_env}, indent=1) + "\n")
 
     def envs(*dicts) -> list:
         return [f"--env={k}={v}" for d in dicts for k, v in d.items()]
 
     srv = ["--backend", "vulkan", "--server-bin", SERVER]
     variants = {
-        "mali_base": [*srv, "--env=GGML_VK_FA_MALI=0"],
-        "fa": [*srv, *envs(fa_env)],
-        "fa_mm": [*srv, *envs(fa_env, mm_env)],
-        "split_fa_mm": [*srv, *envs(fa_env, mm_env), "--server-extra=-dev none -mmdev Vulkan0"],
+        "mali_base": [*srv, "--env=GGML_VK_FA_MALI=0", "--env=GGML_VK_MMV_MAX_COLS=8"],  # upstream kernels
+        "fa": [*srv, *envs(fa_env, mmv_env)],
+        "fa_mm": [*srv, *envs(fa_env, mm_env, mmv_env)],
+        "split_fa_mm": [*srv, *envs(fa_env, mm_env, mmv_env), "--server-extra=-dev none -mmdev Vulkan0"],
         "cpu": ["--backend", "cpu"],
     }
     rows = []

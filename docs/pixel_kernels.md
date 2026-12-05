@@ -15,6 +15,7 @@ dans cet ordre, dans un worktree séparé (`~/llama.cpp-mali`, `~/llama.cpp-onep
 |---|---|
 | [`llama.cpp-5f83714-mali-1-mm-tiles.patch`](../patches/llama.cpp-5f83714-mali-1-mm-tiles.patch) | tuiles de MUL_MAT depuis l'environnement, sans recompiler : `GGML_VK_MM_TILE=s\|m\|l` (tailles gardées), `GGML_VK_WT_{S,M,L}=bs,bm,bn,wm,wn,wmiter,tm,tn,warp` (tuile remplacée, refusée avec un message si incohérente) ; `I2F_PERF_SHAPES=1` vaut aussi en mode `test` de `test-backend-ops` |
 | [`llama.cpp-5f83714-mali-2-fa.patch`](../patches/llama.cpp-5f83714-mali-2-fa.patch) | `flash_attn_mali.comp` et son branchement ; formes de l'attention de la vision dans `test-backend-ops` |
+| [`llama.cpp-5f83714-mali-3-mmv16.patch`](../patches/llama.cpp-5f83714-mali-3-mmv16.patch) | `mul_mat_vec` jusqu'à 16 colonnes sur les GPU ARM (`GGML_VK_MMV_MAX_COLS`), groupe de travail de la matvec forçable (`GGML_VK_DMMV_WG`) |
 
 ## a. Flash attention de l'encodeur (`flash_attn_mali.comp`)
 
@@ -70,21 +71,46 @@ première piste. Le patch 1 permet de balayer les tuiles sur le téléphone sans
 mesure essaie `s`, `m`, `l` et six tuiles `l` de 32 ou 64 accumulateurs (correction sur le téléphone, puis
 vitesse), et garde la plus rapide.
 
+## c. K-quants à n = 9-16 et matvec q6_K à n = 1 (Gemma)
+
+La falaise de la phase 0 (q4_K / q6_K / BF16 3 à 4 fois plus lents à n = 9 qu'à n = 8) vient du seuil
+`mul_mat_vec_max_cols` = 8 : au-delà, llama.cpp passe au `mul_mm` générique, dont la plus petite tuile
+(32 x 32) ne fait que 9 à 16 colonnes de travail. Le patch 3 monte ce plafond à 16 (taille des tableaux de
+pipelines) et garde 16 colonnes sur `mul_mat_vec` sur les GPU ARM (8 ailleurs, comportement amont ;
+`GGML_VK_MMV_MAX_COLS=1..16` pour forcer). Le shader `mul_mat_vec` prend déjà le nombre de colonnes en
+constante de spécialisation : pas de nouveau shader, seulement des pipelines de plus.
+
+Pour la matvec q6_K à n = 1 (8,9 GFLOPS dans `test-backend-ops`, 9 fois moins qu'à n = 4, même pipeline
+à `NUM_COLS` près), rien dans le choix du pipeline n'explique l'écart ; le patch ajoute `GGML_VK_DMMV_WG=small|large`
+(un sous-groupe de 16 threads, défaut sur le Mali, ou 4 sous-groupes avec réduction hybride) pour le mesurer.
+
+**Correction (05/12)** : formes des LLM (q4_K, q6_K, q5_0, q8_0, BF16, F16 ; n = 1, 4, 8, 9, 13, 16, 64, 256)
+avec `I2F_PERF_SHAPES=1` : 125/125 OK sur lavapipe et 126/126 sur la Quadro, avec 16 et avec 8 colonnes.
+Suite `MUL_MAT` amont complète (`test -o MUL_MAT`, tous types, n jusqu'à 16 et au-delà) avec 16 colonnes sur la Quadro : 2 604/2 604 OK. `GGML_VK_DMMV_WG=small` et `large` : 63/63 OK sur lavapipe, 64/64 sur la Quadro (n = 1 à 16).
+
+Vitesse sur la Quadro (µs, 8 → 16 colonnes) : q4_K 1536x6144 n = 9 / 13 / 16 : 371 → 117 / 203 / 244 ;
+q6_K 256x1536 n = 9 : 109 → 13 ; q6_K 1536x6144 n = 16 : 438 → 424 ; mais q4_K 6144x1536 n = 13 / 16 :
+117 / 118 → 213 / 271 et BF16 8960x1536 n = 16 : 221 → 566 (la matvec à 16 colonnes manque de registres sur
+la Quadro). Sur le Mali, où la falaise est bien pire (`mul_mm` 3 à 4 fois plus lent), 16 devrait gagner, mais
+c'est le téléphone qui tranche : `phone_kernels.py` essaie 8, 12 et 16 colonnes et la grande matvec.
+
 ## Mesure sur le téléphone : `phone_kernels.py`
 
 Build : `scripts/pixel/build_android_mali.sh` (binaires `*-vulkan-mali` dans `~/llama.cpp-mali/stripped`), puis
 `python scripts/pixel/add_ab_pack.py outputs/pixel_bundle_512 --mali-dir ~/llama.cpp-mali/stripped`
-(`bin/mali/` et `phone_kernels.py` dans le bundle, `SHA256SUMS` réécrit). Depuis le dossier du bundle sur le PC :
+(`bin/mali/` et `phone_kernels.py` dans le bundle, `SHA256SUMS` réécrit ; fait aussi pour
+`outputs/pixel_bundle_gemma_ple4`, où la matvec des LLM compte le plus). Depuis le dossier du bundle sur le PC :
 
 ```bat
 python phone_kernels.py --label "USB, batterie 80 %"
 ```
 
-1. `tbo` : pour chaque configuration (16 de FA, 10 de MUL_MAT), `test-backend-ops test` (correction contre le
-   CPU du téléphone) puis `perf` sur les formes de l'encodeur ; garde la plus rapide de chaque op parmi les
+1. `tbo` : pour chaque configuration (16 de FA, 10 de MUL_MAT de l'encodeur, 4 de matvec des LLM à n = 1-16),
+   `test-backend-ops test` (correction contre le CPU du téléphone) puis `perf` sur les formes concernées ; garde la plus rapide de chaque op parmi les
    correctes (`results/kernels/<date>/tbo_summary.json`, `choice.json`).
 2. `bench` : 5 variantes x 2 tours x 5 images (n = 10), refroidissement comme `phone_ab.py` : `mali_base`
-   (nouveau binaire, noyaux coupés), `fa`, `fa_mm`, `split_fa_mm`, `cpu`.
+   (nouveau binaire, noyaux coupés, matvec à 8 colonnes), `fa`, `fa_mm`, `split_fa_mm` (avec la matvec
+   retenue), `cpu`.
 3. `val50` : la variante la plus rapide à 10/10 sur les 50 images.
 
-`--only tbo` (environ 25 min), `--only bench,val50 --fa "..." --mm "..."` pour imposer un choix.
+`--only tbo` (environ 30 min), `--only bench,val50 --fa "..." --mm "..." --mmv "..."` pour imposer un choix.
