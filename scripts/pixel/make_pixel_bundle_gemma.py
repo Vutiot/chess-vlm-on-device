@@ -7,6 +7,7 @@ Same layout as the SmolVLM bundles (make_pixel_bundle.py), plus:
 Default: run 0759, Q4_K_M imatrix with the per-layer embeddings in Q4_K ("ple4", 98 % on val50 on the
 VM), mmproj Q8_0 (the one used for every Gemma GGUF result on the VM), the first 50 Kaggle val images
 resized to 448 px exactly as in the evaluation, 256 image tokens as in scripts/eval_quants_4threads.sh.
+Another run: --run outputs/<run> --name <GGUF prefix> --image-tokens <llama.cpp budget> --train-run "<text>".
 """
 import argparse
 import json
@@ -24,11 +25,7 @@ from image2fen.data import MAX_NEW_TOKENS, PROMPT, FenSFTDataset  # noqa: E402
 from image2fen.eval import load_dataset  # noqa: E402
 from make_pixel_bundle import sha256  # noqa: E402
 
-GGUF = ROOT / "outputs/gemma4-e2b-fen_20261109-0759/gguf"
-MODELS = {"q4_k_m_ple4": "gemma4-e2b-fen0759-q4_k_m-imat-ple4.gguf"}
-MMPROJ = "mmproj-gemma4-e2b-fen0759-q8_0.gguf"
 TEMPLATE = "gemma4_nothink.jinja"
-IMAGE_ARGS = ["--image-min-tokens", "256", "--image-max-tokens", "256"]
 # Android arm64 builds of ~/llama.cpp-onepass (commit 5f83714 + the Idefics3 one-pass patch, which only
 # changes the SmolVLM preprocessing), statically linked, stripped: the binaries of the SmolVLM phone runs.
 ANDROID_BIN = {"cpu": "llama-server-onepass", "vulkan": "llama-server-vulkan-onepass"}
@@ -41,7 +38,16 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--config", type=Path, default=ROOT / "configs/gemma4_e2b.yaml")
     ap.add_argument("--llama", type=Path, default=Path.home() / "llama.cpp-onepass")
+    ap.add_argument("--run", type=Path, default=ROOT / "outputs/gemma4-e2b-fen_20261109-0759")
+    ap.add_argument("--name", default="gemma4-e2b-fen0759", help="GGUF file prefix in <run>/gguf")
+    ap.add_argument("--mmproj", help="mmproj file name in <run>/gguf (default: mmproj-<name>-q8_0.gguf)")
+    ap.add_argument("--image-tokens", default="256", help="llama.cpp --image-min/max-tokens (70 = 8x8 tokens)")
+    ap.add_argument("--train-run", default="gemma4-e2b-fen_20261109-0759 (QLoRA, 448 px, 256 image tokens)")
     a = ap.parse_args()
+    GGUF = a.run / "gguf"
+    MODELS = {"q4_k_m_ple4": f"{a.name}-q4_k_m-imat-ple4.gguf"}
+    MMPROJ = a.mmproj or f"mmproj-{a.name}-q8_0.gguf"
+    IMAGE_ARGS = ["--image-min-tokens", a.image_tokens, "--image-max-tokens", a.image_tokens]
     if a.out.exists():
         sys.exit(f"{a.out} already exists: choose another --out")
 
@@ -81,7 +87,7 @@ def main() -> None:
             "server_args": IMAGE_ARGS, "cli_args": IMAGE_ARGS, "server_log_verbosity": 4,
             "android_bin": {k: f"bin/{k}/llama-server" for k in bins},
             "llama_cpp_commit": commit, "llama_cpp_patch": "patches/llama.cpp-5f83714-idefics3-onepass.patch",
-            "train_run": "gemma4-e2b-fen_20261109-0759 (QLoRA, 448 px, 256 image tokens)",
+            "train_run": a.train_run,
             "sha256": {n: sha256(a.out / n) for n in names}}
     (a.out / "bundle_info.json").write_text(json.dumps(info, indent=1) + "\n")
     files = sorted(p for p in a.out.rglob("*") if p.is_file() and p.name != "SHA256SUMS")

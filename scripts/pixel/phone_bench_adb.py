@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -96,6 +97,10 @@ def main() -> None:
     ap.add_argument("--push", action="store_true", help="copy model, mmproj, template and binary first")
     ap.add_argument("--label", default="", help="free text kept in run_info.json, e.g. 'USB, 80 %%'")
     ap.add_argument("--timeout", type=float, default=900, help="seconds per image")
+    ap.add_argument("--server-extra", default="", help="more llama-server arguments, e.g. '--ctx-checkpoints 0'")
+    ap.add_argument("--env", action="append", default=[],
+                    help="VAR=value for llama-server on the phone, e.g. GGML_VK_PERF_LOGGER=1 (repeatable)")
+    ap.add_argument("--tag", default="", help="suffix of the results folder, e.g. nockpt")
     a = ap.parse_args()
     pb.INFO.update(json.loads((HERE / "bundle_info.json").read_text()))
     model_key = a.model or next(iter(pb.INFO["models"]))
@@ -117,17 +122,18 @@ def main() -> None:
 
     rows = [json.loads(line) for line in open(HERE / "manifest.jsonl")][: a.n]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    out_dir = HERE / "results" / "phone" / f"{stamp}_{model_key}_{a.backend}_t{a.threads}"
+    out_dir = HERE / "results" / "phone" / f"{stamp}_{model_key}_{a.backend}_t{a.threads}{'_' + a.tag if a.tag else ''}"
     out_dir.mkdir(parents=True)
-    args = pb.server_args(a.threads, ngl)
+    args = pb.server_args(a.threads, ngl) + shlex.split(a.server_extra)
+    env = " ".join(shlex.quote(e) for e in a.env)
     info = {"started_utc": stamp, "model": model, "mmproj": mmproj, "mode": "server (adb)", "backend": a.backend,
             "threads": a.threads, "ngl": ngl, "warmup": a.warmup, "n": len(rows), "label": a.label,
-            "server_cmd": f"./{binary} -m {model} --mmproj {mmproj} {' '.join(args)}", "bundle": pb.INFO,
+            "server_cmd": f"{env + ' ' if env else ''}./{binary} -m {model} --mmproj {mmproj} {' '.join(args)}", "bundle": pb.INFO,
             "device_before": phone.state()}
 
     phone.stop_servers()
     log = f"{a.remote}/server.log"
-    phone.shell(f"cd {a.remote} && rm -f server.log && (nohup ./{binary} -m {model} --mmproj {mmproj} "
+    phone.shell(f"cd {a.remote} && rm -f server.log && (nohup {'env ' + env + ' ' if env else ''}./{binary} -m {model} --mmproj {mmproj} "
                 f"{' '.join(args)} --host 127.0.0.1 --port {a.port} > server.log 2>&1 &)", timeout=30)
     phone.run("forward", f"tcp:{a.port}", f"tcp:{a.port}")
     try:
