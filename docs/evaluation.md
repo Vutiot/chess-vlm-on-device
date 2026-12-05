@@ -47,7 +47,14 @@ Gemma d'origine, pas la version QAT).
 | Gemma 4 E2B | train (images vues) | 200 | 98,5 % [95,7 ; 99,5] | 99,97 % [99,93 ; 100] | 100 % |
 | Gemma 4 E2B | val | 500 | 97,8 % [96,1 ; 98,8] | 99,96 % [99,92 ; 99,98] | 100 % |
 | Gemma 4 E2B | **test** | 1 000 | **97,7 %** [96,6 ; 98,5] | 99,84 % [99,62 ; 99,96] | 99,9 % |
+| Gemma 4 E2B img70 (64 tokens d'image) | val | 500 | 98,8 % [97,4 ; 99,4] | 99,54 % | 99,6 % |
+| Gemma 4 E2B img70 (64 tokens d'image) | **test** | 1 000 | **97,7 %** [96,6 ; 98,5] | 99,84 % | 99,9 % |
 
+- **img70** (05/12/2026) : `gemma4-e2b-fen-img70_20261205-0259`, mêmes réglages que 0759
+  (`configs/gemma4_e2b_img70.yaml`) mais `max_soft_tokens: 70`, soit **64 tokens d'image au lieu de 256**.
+  Même précision sur le test : 977/1 000 dans les deux cas, avec 36 prédictions différentes sur 1 000 (le score
+  identique est une coïncidence). Entraînement 1 h 24 (contre 1 h 42), 4,0 s par image en évaluation HF. Le modèle 0759 utilisé
+  tel quel avec 64 tokens tombe à 6 % sur val50 : il faut réentraîner.
 - Les scores « avant fine-tuning » viennent de deux runs séparés du modèle de base :
   `smolvlm-256m-fen_20261109-1045` et `gemma4-e2b-fen_20261109-0743`.
 - Temps d'entraînement : SmolVLM 40 min, Gemma 1 h 42. L'entraînement de SmolVLM a tourné pendant la

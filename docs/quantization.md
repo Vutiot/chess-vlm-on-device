@@ -152,6 +152,7 @@ et 10 utilisent 2 threads). Temps par image : `llama-mtmd-cli` recharge le modè
 | Q5_K_M + imatrix | 4,28 Go | 4,84 Go | 96 % [86,5 ; 98,9] | 99,91 % | 9,7 s |
 | Q6_K + imatrix | 4,50 Go | 5,05 Go | 100 % [92,9 ; 100] | 100 % | 9,8 s |
 | **Q4_K_M + imatrix, embeddings par couche en Q4_K** | **2,91 Go** | **3,47 Go** | **98 %** [89,5 ; 99,6] | 99,97 % | 10,5 s |
+| Run img70 (64 tokens d'image), Q4_K_M + imatrix ple4, mmproj sans audio | 2,91 Go | 3,14 Go | 96 % [86,5 ; 98,9] | 97,97 % | 6,0 s |
 
 - **Avec l'imatrix (et des embeddings en Q8_0), Gemma en 4 bits garde sa précision** : 98 % contre 62 %
   pour l'ancien Q4_0. Les écarts entre 96, 98 et 100 % ne représentent que 1 ou 2 images : **n = 50 ne
@@ -163,7 +164,15 @@ et 10 utilisent 2 threads). Temps par image : `llama-mtmd-cli` recharge le modè
   C'est le candidat pour le téléphone. Les embeddings de tokens et la sortie restent en Q8_0.
 - **Coût de l'image** : 256 tokens d'image, **1 seule passe d'encodeur**, environ 4,4 s d'encodage sur la VM
   (4 threads) pour une image.
-- Pas encore mesuré : le téléphone ; le mode serveur sur la VM.
+- **Run img70** (05/12/2026, `gemma4-e2b-fen-img70_20261205-0259`, réentraîné à 64 tokens d'image,
+  [section 1](evaluation.md#1-entraînement-et-test-sur-kaggle)) : même chaîne (`scripts/gemma_img70_pipeline.sh`,
+  même fichier de calibration de l'imatrix), mesuré par `scripts/eval_image_budget.sh` avec
+  `--image-min-tokens 70 --image-max-tokens 70` (64 tokens), mêmes conditions que les autres lignes. 48/50, une
+  des deux erreurs est une FEN invalide ; l'écart avec 98 % (1 image) n'est pas significatif à n = 50. Le
+  mmproj sans encodeur audio (`scripts/strip_mmproj_audio.py`, mêmes tenseurs de vision) fait 0,23 Go au lieu
+  de 0,56. Encodeur 0,84 s au lieu de 4,4 s sur la VM. Sur le Pixel : 4,9 s par image
+  ([pixel_kernels.md](pixel_kernels.md#19-résultats-sur-le-pixel-8-pro-05122026)).
+- Pas encore mesuré : le mode serveur sur la VM. Le téléphone : [section 18](pixel_results.md#18-pixel-8-pro--gemma-4-e2b-q4_k_m-imatrix-ple4-cpu-et-gpu-vulkan-05122026).
 
 ### LiteRT-LM : faisabilité (sans installation)
 

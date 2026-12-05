@@ -91,6 +91,7 @@ serveur. Résultats bruts dans `outputs/pixel_bundle_gemma_ple4/results/phone/` 
 | VM, CPU 4 threads (rappel, `llama-mtmd-cli`) | 49/50 [89,5 ; 99,6] | 10,5 s | | | | |
 | **Vulkan `-ngl 99`** (Mali-G715) | 49/50 [89,5 ; 99,6] | **20,2 s** (21,4 s) | **11,05 s** (55 %) | 1,91 s | 2,06 s | 4,77 s (6,3 tokens/s) |
 | CPU | 49/50 [89,5 ; 99,6] | 26,8 s (36,7 s) | 14,0 s | 4,24 s | 4,53 s | 3,81 s (8,1 tokens/s) |
+| **img70** (64 tokens d'image), encodeur Mali avec nos noyaux + LLM CPU, n = 10 | 10/10 [72,2 ; 100] | **4,9 s** | 1,36 s | 0,65 s | 0,49 s | 2,24 s (13,6 tokens/s) |
 
 *Médianes sur les 50 images. « Image dans le LLM » = passage des 256 tokens d'image dans le modèle de
 langue (`image decoded`) ; « préremplissage texte » = le reste du prompt (278 tokens au total, donc environ
@@ -108,5 +109,9 @@ langue (`image decoded`) ; « préremplissage texte » = le reste du prompt (278
 - **Conditions** : téléphone branché sur l'USB du PC (500 mA), batterie 19 → 15 % (Vulkan) puis 17 → 14 %
   (CPU), en charge au départ. Vulkan : batterie 33,5 → 41,3 °C, statut thermique Android 0 → 2. CPU :
   34,0 → 38,5 °C, statut 0 → 1, latences très dispersées (p90 36,7 s), signe de bridage des fréquences.
+- **Suite (05/12) : img70.** Le modèle réentraîné à 64 tokens d'image (97,7 % sur le test HF, 96 % sur val50
+  en GGUF) passe à 4,9 s par image sur le téléphone, avec les noyaux Mali de
+  [pixel_kernels.md](pixel_kernels.md#19-résultats-sur-le-pixel-8-pro-05122026) (5,3 s en tout-CPU, 8,8 s en
+  tout-Vulkan). Mesuré sur 10 images seulement, pas encore sur les 50.
 - Essais de 3 images avant chaque run (`20261205-012836`, `20261205-013027`) : 3/3 exacts, 20,1 s en Vulkan,
   17,3 s en CPU. Non comptés.

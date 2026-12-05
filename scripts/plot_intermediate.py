@@ -164,6 +164,8 @@ def gguf_sizes(paths: set[str]) -> dict:
 def label_of(model: str) -> tuple[str, str]:
     """(family, quant label) from a GGUF path."""
     name = Path(model).stem
+    if "img70" in name:
+        return "Gemma 4 E2B img70 (run 0259)", name.split("img70-")[1]
     if "0759" in name:
         return "Gemma 4 E2B (run 0759)", name.split("fen0759-")[1]
     if "gemma4-e2b-qat" in name:
@@ -176,10 +178,11 @@ def label_of(model: str) -> tuple[str, str]:
 
 
 def vm_points() -> list[dict]:
-    """val50 results. The 4-thread re-measurement (lat4_*) replaces older runs of the same file."""
+    """val50 results. The 4-thread re-measurement (lat4_*) replaces older runs of the same file.
+    Models trained with a smaller image budget come from their own budget_* log (4 threads, same conditions)."""
     pts = {}
     old = sorted(glob.glob(str(A / "logs/gguf_*val50.log")))
-    new = sorted(glob.glob(str(A / "logs/lat4_*val50.log")))
+    new = sorted(glob.glob(str(A / "logs/lat4_*val50.log"))) + sorted(glob.glob(str(A / "logs/budget_*img70_ple4_img70_val50.log")))
     for path in old + new:
         txt = open(path).read()
         m = re.findall(r"^RESULT (\{.*\})$", txt, re.M)
@@ -190,7 +193,7 @@ def vm_points() -> list[dict]:
         fam, q = label_of(r["model"])
         if onepass:
             fam += " + one-pass patch"
-        lat4 = Path(path).name.startswith("lat4_")
+        lat4 = Path(path).name.startswith(("lat4_", "budget_"))
         threads = 4 if lat4 or "gemma0759" in path else 2
         key = (fam, q)
         if key in pts and pts[key]["threads"] == 4 and not lat4:
@@ -219,7 +222,9 @@ def phone_points() -> list[dict]:
                 continue
             ri = json.load(open(f"{d}/run_info.json")) if os.path.exists(f"{d}/run_info.json") else {}
             backend = "Vulkan GPU" if "vulkan" in name else "CPU"
-            patch = " + one-pass" if "onepass" in name else ""
+            if "_k_" in name and "split" in name:  # phone_kernels.py run: Mali kernels, encoder GPU, LLM CPU
+                backend = "Mali kernels, encoder GPU + LLM CPU"
+            patch = " + one-pass" if "onepass" in name or (bundle == "pixel_bundle_512" and "_k_" in name) else ""
             q = max((k for k in info["models"] if k in name), key=len)
             mpath, ppath = f"outputs/{bundle}/{info['models'][q]}", f"outputs/{bundle}/{info['mmproj']}"
             sizes = gguf_sizes({mpath, ppath})
@@ -235,7 +240,7 @@ def phone_points() -> list[dict]:
 def plot_quant() -> None:
     vm, ph = vm_points(), phone_points()
     fam_order = ["SmolVLM 1024 px", "SmolVLM 512 px", "SmolVLM 512 px + one-pass patch", "Gemma 4 E2B (run 1447)",
-                 "Gemma 4 E2B QAT (run 1742)", "Gemma 4 E2B (run 0759)"]
+                 "Gemma 4 E2B QAT (run 1742)", "Gemma 4 E2B (run 0759)", "Gemma 4 E2B img70 (run 0259)"]
     qorder = ["q4_0", "q4_k_m", "q4_k_m-imat-ple4", "q4_k_m-imat", "q5_k_m-imat", "q6_k-imat", "q8_0", "bf16"]
     vm = sorted(vm, key=lambda p: (fam_order.index(p["family"]) if p["family"] in fam_order else 99,
                                    qorder.index(p["quant"]) if p["quant"] in qorder else 99))

@@ -353,6 +353,19 @@
    "mmproj": "outputs/gemma4-e2b-fen_20261109-0759/gguf/mmproj-gemma4-e2b-fen0759-q8_0.gguf",
    "source": "lat4_gemma0759_bf16_val50.log",
    "size_gb": 9.830895744
+  },
+  {
+   "family": "Gemma 4 E2B img70 (run 0259)",
+   "quant": "q4_k_m-imat-ple4",
+   "exact": 0.96,
+   "squares": 0.9796875,
+   "n": 50,
+   "sec_per_image": 6.0219362449646,
+   "threads": 4,
+   "model": "outputs/gemma4-e2b-fen-img70_20261205-0259/gguf/gemma4-e2b-fen-img70-q4_k_m-imat-ple4.gguf",
+   "mmproj": "outputs/gemma4-e2b-fen-img70_20261205-0259/gguf/mmproj-gemma4-e2b-fen-img70-q8_0-noaudio.gguf",
+   "source": "budget_gemma4-e2b-fen-img70_ple4_img70_val50.log",
+   "size_gb": 3.135303232
   }
  ],
  "c_phone": [
@@ -394,6 +407,16 @@
    "p90_s": 4.5558000000000005,
    "size_gb": 0.228820544,
    "run": "20261203-181718_q4_k_m_server_t4_512_onepass_vulkan",
+   "threads": 4
+  },
+  {
+   "label": "SmolVLM 512 px + one-pass, q4_k_m, Mali kernels, encoder GPU + LLM CPU",
+   "exact": 1.0,
+   "n": 50,
+   "median_s": 2.3315,
+   "p90_s": 2.4255,
+   "size_gb": 0.228820544,
+   "run": "20261205-095814_q4_k_m_vulkan_t4_k_val_split_fa_mm",
    "threads": 4
   },
   {

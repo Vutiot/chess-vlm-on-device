@@ -46,7 +46,7 @@ poids. Les chiffres sont repris dans `results/plots/intermediate_summary.json`.
 
 ![Quantification : précision, taille, latence](../results/plots/c_quant_tradeoff.png)
 
-*Les 50 mêmes images de val. En haut, la VM (CPU, 4 threads, modèle rechargé à chaque image ; hachuré = ancienne mesure à 2 threads). En bas, le Pixel 8 Pro (médiane, moustache au p90). Gemma 0759 : bf16 100 %, quants imatrix entre 96 et 100 % (ple4 : 98 % pour 3,47 Go). SmolVLM 512 px avec le patch 1 passe : 100 % en 1,7 s ; sur le Pixel, 4,3 s par image sur le GPU (Vulkan), contre 35 s pour le modèle 1024 px.*
+*Les 50 mêmes images de val. En haut, la VM (CPU, 4 threads, modèle rechargé à chaque image ; hachuré = ancienne mesure à 2 threads). En bas, le Pixel 8 Pro (médiane, moustache au p90). Gemma 0759 : bf16 100 %, quants imatrix entre 96 et 100 % (ple4 : 98 % pour 3,47 Go). Gemma img70 (64 tokens d'image) : 96 % pour 3,14 Go, 6,0 s. SmolVLM 512 px avec le patch 1 passe : 100 % en 1,7 s ; sur le Pixel, 2,3 s par image avec l'encodeur sur le Mali (nos noyaux) et le LLM sur le CPU (50/50), 4,3 s tout sur le GPU, contre 35 s pour le modèle 1024 px. Gemma img70 sur le Pixel (4,9 s, n = 10) n'y figure pas : le graphe ne garde que les runs de 50 images.*
 
 #### Erreurs case par case de Gemma 0759
 
@@ -68,6 +68,7 @@ recharge le modèle à chaque image). Seuls les Q4_0 et Q8_0 des runs Gemma 1447
 | Gemma 4 E2B 0759 | Q5_K_M imatrix | 4,84 Go | 96 % | 99,91 % | 10,1 |
 | Gemma 4 E2B 0759 | Q4_K_M imatrix | 4,64 Go | 98 % | 99,97 % | 10,6 |
 | Gemma 4 E2B 0759 | Q4_K_M imatrix ple4 | 3,47 Go | 98 % | 99,97 % | 10,5 |
+| Gemma 4 E2B img70 (64 tokens d'image) | Q4_K_M imatrix ple4, mmproj sans audio | 3,14 Go | 96 % | 97,97 % | 6,0 |
 | SmolVLM 1024 px | Q4_K_M | 0,23 Go | 96 % | 97,97 % | 18,2 |
 | SmolVLM 1024 px | Q8_0 | 0,28 Go | 94 % | 94,0 % | 18,1 |
 | SmolVLM 512 px | Q4_K_M | 0,23 Go | 98 % | 99,97 % | 2,7 |
@@ -99,3 +100,6 @@ recharge le modèle à chaque image). Seuls les Q4_0 et Q8_0 des runs Gemma 1447
 - **Choix pour le téléphone** : SmolVLM 512 px + patch, Q4_K_M (0,23 Go), sur GPU Vulkan : 100 % sur val50,
   4,3 s par image, latence stable. Pour Gemma, le Q4_K_M imatrix ple4 (3,47 Go) : 98 % et 20,2 s par image
   sur le GPU du téléphone, dont 11 s d'encodeur ([section 18](pixel_results.md#18-pixel-8-pro--gemma-4-e2b-q4_k_m-imatrix-ple4-cpu-et-gpu-vulkan-05122026)).
+- **Mise à jour (05/12/2026)** : avec nos noyaux Vulkan pour le Mali (encodeur sur le GPU, LLM sur le CPU),
+  SmolVLM passe à 2,29 s par image (50/50 sur val50) ; Gemma réentraîné à 64 tokens d'image (img70) garde
+  97,7 % sur le test et passe à 4,9 s ([pixel_kernels.md](pixel_kernels.md#19-résultats-sur-le-pixel-8-pro-05122026)).
