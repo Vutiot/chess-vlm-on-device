@@ -5,6 +5,20 @@
 A 256M-parameter vision-language model reads a chess board image and returns its FEN piece placement,
 offline, in 2.3 s on a Pixel 8 Pro (vision encoder on the Mali GPU with our Vulkan kernels, language model on the CPU).
 
+## Why this problem
+
+Reading a chess board turns an image into an exact, structured transcription: 64 squares, each written out
+in FEN. This kind of task, copying a grid exactly rather than describing a scene, is probably rare in the
+data multimodal models are trained on. The base models agree: before fine-tuning, neither SmolVLM-256M nor
+Gemma 4 E2B reads a single board right (0/100 validation boards, 95 % interval [0 ; 3.7 %]); SmolVLM never
+returns a valid FEN, Gemma does in 19 % of cases. One epoch on 10,000 images brings them to 99.8 % and
+97.7 % on the test set ([evaluation, section 1](docs/evaluation.md#1-entraînement-et-test-sur-kaggle)).
+The task is easy for a specialized model, since a 1 MB CNN on the 64 squares reaches 100 %, and fails a
+general VLM out of the box. The project measures what it takes to close that gap with a small VLM, and to
+run it on a phone. The reason for a VLM over the CNN is one model for arbitrary inputs (screenshots,
+photos, books), where the CNN needs a straight board that fills the image; that robustness is not shown
+yet (see Limits).
+
 ## Key results
 
 | Model | Size (GGUF, with vision) | Exact | Time per image |
